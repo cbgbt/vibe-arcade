@@ -33,7 +33,7 @@ const AXES = ['Left X', 'Left Y', 'Right X', 'Right Y'];
 const panels = [0, 1, 2, 3].map((i) => {
   const panel = document.createElement('section');
   panel.className = 'pad';
-  panel.innerHTML = `<h2>Player ${i + 1}</h2><div class="id">Not connected. Press a button on this gamepad.</div><div class="row buttons"></div><div class="row axes"></div>`;
+  panel.innerHTML = `<h2>Player ${i + 1}</h2><div class="id">No gamepad for this player.</div><div class="row buttons"></div><div class="row axes"></div>`;
   document.getElementById('pads').append(panel);
   return panel;
 });

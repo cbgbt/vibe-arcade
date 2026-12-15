@@ -62,13 +62,13 @@ footer { display: flex; gap: 2.5rem; color: var(--dim); font-size: 0.95rem; alig
 #stage iframe { width: 100%; height: 100%; border: 0; display: block; }
 
 .banner {
-  position: fixed; left: 50%; bottom: 3rem; transform: translateX(-50%); z-index: 40;
+  position: fixed; left: 50%; bottom: 4.5rem; transform: translateX(-50%); z-index: 40;
   padding: 0.8rem 1.6rem; border-radius: 999px; white-space: nowrap;
   background: rgb(23 26 43 / 94%); border: 0.12rem solid var(--line); font-size: 1.1rem;
 }
 #hold { overflow: hidden; border-color: var(--accent); }
 #hold-bar { position: absolute; left: 0; bottom: 0; height: 0.3rem; width: 0; background: var(--accent); }
-#toast { bottom: auto; top: 2.5rem; border-color: var(--accent); }
+#toast { border-color: var(--accent); }
 
 .panel {
   width: min(52rem, 86vw); padding: 2rem 2.5rem; text-align: left;

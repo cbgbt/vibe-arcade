@@ -1,4 +1,8 @@
-# A USB drive with a filesystem: do not let the desktop mount it or show a
-# dialog, and start the game update for it.
+# A USB drive with a filesystem belongs to the kiosk: the desktop must not
+# mount it or show a dialog for it.
+ACTION!="remove", SUBSYSTEM=="block", ENV{ID_BUS}=="usb", ENV{ID_FS_USAGE}=="filesystem", \
+  ENV{UDISKS_IGNORE}="1"
+
+# When the drive is connected (also at boot), start the game update for it.
 ACTION=="add", SUBSYSTEM=="block", ENV{ID_BUS}=="usb", ENV{ID_FS_USAGE}=="filesystem", \
-  ENV{UDISKS_IGNORE}="1", TAG+="systemd", ENV{SYSTEMD_WANTS}+="arcade-usb-sync@%k.service"
+  TAG+="systemd", ENV{SYSTEMD_WANTS}+="arcade-usb-sync@%k.service"
