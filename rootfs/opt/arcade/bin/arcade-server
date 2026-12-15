@@ -48,8 +48,15 @@ def read_json(path, default):
         return default
 
 
+COVER_NAMES = ("cover.png", "cover.webp", "cover.jpg", "cover.svg")
+DEMO_NAMES = ("demo.webm", "demo.mp4")
+
+
 def game_list():
-    """Return one entry for each folder in GAMES that has an index.html."""
+    """Return one entry for each folder in GAMES that has an index.html.
+
+    docs/game-standard.md is the rule for what a folder contains.
+    """
     games = []
     if not GAMES.is_dir():
         return games
@@ -57,19 +64,34 @@ def game_list():
         if not (folder / "index.html").is_file():
             continue
         meta = read_json(folder / "game.json", {})
-        thumb = meta.get("thumb")
-        if not thumb:
-            thumb = next((n for n in ("thumb.png", "thumb.svg", "thumb.jpg")
-                          if (folder / n).is_file()), None)
+        if not isinstance(meta, dict):
+            meta = {}
+        path = f"/games/{folder.name}/"
+        cover = meta.get("cover") or next((n for n in COVER_NAMES if (folder / n).is_file()), None)
         games.append({
             "id": folder.name,
-            "title": meta.get("title", folder.name),
-            "players": meta.get("players", ""),
-            "description": meta.get("description", ""),
-            "path": f"/games/{folder.name}/",
-            "thumb": f"/games/{folder.name}/{thumb}" if thumb else None,
+            "title": str(meta.get("title", folder.name)),
+            "players": str(meta.get("players", "")),
+            "description": str(meta.get("description", "")),
+            "genre": str(meta.get("genre", "")),
+            "year": str(meta.get("year", "")),
+            "author": str(meta.get("author", "")),
+            "accent": meta.get("accent") or None,
+            "path": path,
+            "cover": path + cover if cover and (folder / cover).is_file() else None,
+            "demo": game_demo(folder, path, meta.get("demo")),
         })
     return games
+
+
+def game_demo(folder, path, demo):
+    """Return what the menu shows as the demo of a game: attract mode, a video, or None."""
+    if demo == "attract":
+        return {"type": "attract", "src": path + "?attract=1"}
+    name = demo or next((n for n in DEMO_NAMES if (folder / n).is_file()), None)
+    if isinstance(name, str) and (folder / name).is_file():
+        return {"type": "video", "src": path + name}
+    return None
 
 
 def addresses():
@@ -244,7 +266,16 @@ def read_body(raw):
         return {}
 
 
+class Server(ThreadingHTTPServer):
+    """The web server. A page that closes during a response is normal, not an error."""
+
+    def handle_error(self, request, client_address):
+        if isinstance(sys.exc_info()[1], (BrokenPipeError, ConnectionResetError)):
+            return
+        super().handle_error(request, client_address)
+
+
 if __name__ == "__main__":
     if PADS:
         PADS.start()
-    ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()
+    Server(("127.0.0.1", PORT), Handler).serve_forever()

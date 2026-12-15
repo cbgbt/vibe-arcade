@@ -73,7 +73,7 @@ PY
 case "${1:-}" in
     prepare) prepare ;;
     start) start ;;
-    stop) qmp '{"execute": "quit"}' || true; rm -f "$QMP" "$VM/pid" ;;
+    stop) [ -S "$QMP" ] && qmp '{"execute": "quit"}' || true; rm -f "$QMP" "$VM/pid" ;;
     shot) qmp "{\"execute\": \"screendump\", \"arguments\": {\"filename\": \"$(realpath "$2")\", \"format\": \"png\"}}" ;;
     usb) # usb IMAGE_FILE: connect a raw image file as a USB drive.
         qmp "{\"execute\": \"blockdev-add\", \"arguments\": {\"driver\": \"raw\", \"node-name\": \"stick\", \"file\": {\"driver\": \"file\", \"filename\": \"$(realpath "$2")\"}}}"

@@ -16,6 +16,12 @@ flash device: build
 usb folder:
     scripts/usb-games.sh {{folder}}
 
+# Examine each game in games/ against docs/game-standard.md.
+check:
+    scripts/check-games.py
+    python3 -m py_compile rootfs/opt/arcade/bin/arcade-server rootfs/opt/arcade/bin/arcade_pads.py scripts/check-games.py
+    for f in rootfs/opt/arcade/selector/*.js rootfs/opt/arcade/selector/js/*.js rootfs/opt/arcade/selector/ui/*.js; do node --check "$f"; done
+
 # Run the selector and the games on this computer at http://localhost:8080/
 dev:
     ARCADE_ROOT=rootfs/opt/arcade ARCADE_GAMES=games ARCADE_RUN=out/run ARCADE_STATE=out/state python3 rootfs/opt/arcade/bin/arcade-server

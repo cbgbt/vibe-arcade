@@ -7,13 +7,39 @@
 // Player 2, and all gamepads have the "standard" mapping. A page does not
 // have to wait for a button press to see a gamepad.
 //
+// The shim also sets navigator.arcade.attract: true when the menu shows the
+// game as a demo, false in play.
+//
 // On a computer where the server does not read gamepads (just dev without
 // python3-evdev), the shim leaves the browser's own gamepads in use.
 (() => {
   if (navigator.arcadeShim) return;
   navigator.arcadeShim = true;
+
+  // A demo on the menu: the menu loads the game with ?attract=1 and the game
+  // plays itself (docs/game-standard.md). The kiosk gives a demo no gamepads
+  // and no sound, so that a demo cannot take input or make noise.
+  const inGame = location.pathname.startsWith('/games/');
+  const attract = inGame && new URLSearchParams(location.search).has('attract');
+  navigator.arcade = Object.freeze({ attract });
+  if (attract) {
+    navigator.getGamepads = () => [null, null, null, null];
+    for (const name of ['AudioContext', 'webkitAudioContext']) {
+      const Real = window[name];
+      if (!Real) continue;
+      window[name] = class extends Real {
+        constructor(...args) { super(...args); super.suspend(); }
+        resume() { return Promise.resolve(); }
+      };
+    }
+    addEventListener('play', (event) => { event.target.muted = true; }, true);
+    return;
+  }
+
   const native = navigator.getGamepads.bind(navigator);
   const pads = [null, null, null, null];
+  // For each player, the buttons that went down since the page last read the gamepads.
+  const taps = pads.map(() => new Set());
   let managed = false;
 
   /** Make or update the Gamepad-like object of one player from a server message. */
@@ -21,6 +47,7 @@
     const before = pads[index];
     if (!data) {
       pads[index] = null;
+      taps[index].clear();
       if (before) announce('gamepaddisconnected', { ...before, connected: false });
       return;
     }
@@ -32,7 +59,9 @@
     pad.id = data.id;
     pad.timestamp = performance.now();
     data.b.forEach((value, i) => {
-      pad.buttons[i] = { pressed: value > 0.5, touched: value > 0, value };
+      const pressed = value > 0.5;
+      if (pressed && !pad.buttons[i]?.pressed) taps[index].add(i);
+      pad.buttons[i] = { pressed, touched: value > 0, value };
     });
     pad.axes = data.a;
     pads[index] = pad;
@@ -53,10 +82,26 @@
     state.pads.forEach((data, index) => update(index, data));
   };
 
-  navigator.getGamepads = () => (managed ? pads.slice() : native());
+  const DOWN = Object.freeze({ pressed: true, touched: true, value: 1 });
+
+  /**
+   * Return the gamepads in player order. A button that went down and up again
+   * since the last call shows as pressed in this call, so a page that draws
+   * slowly does not lose a short press.
+   */
+  function read() {
+    return pads.map((pad, index) => {
+      if (!pad || !taps[index].size) return pad;
+      const buttons = pad.buttons.map((button, i) => (taps[index].has(i) && !button.pressed ? DOWN : button));
+      taps[index].clear();
+      return { ...pad, buttons };
+    });
+  }
+
+  navigator.getGamepads = () => (managed ? read() : native());
 
   // The parts below are for game pages only.
-  if (!location.pathname.startsWith('/games/')) return;
+  if (!inGame) return;
 
   // Hide the pointer over everything the game draws.
   const style = document.createElement('style');
