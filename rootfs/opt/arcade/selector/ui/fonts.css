@@ -1,0 +1,19 @@
+/* fonts.css: the two fonts of the design system. Both are in ui/fonts/ with
+   their SIL Open Font License files; nothing loads from the network. */
+@font-face {
+  font-family: "Press Start 2P";
+  src: url("fonts/PressStart2P-Regular.ttf") format("truetype");
+  font-display: block;
+}
+@font-face {
+  font-family: "Chakra Petch";
+  font-weight: 500;
+  src: url("fonts/ChakraPetch-Medium.ttf") format("truetype");
+  font-display: block;
+}
+@font-face {
+  font-family: "Chakra Petch";
+  font-weight: 700;
+  src: url("fonts/ChakraPetch-Bold.ttf") format("truetype");
+  font-display: block;
+}

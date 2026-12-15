@@ -1,0 +1,6 @@
+/* arcade.css: the whole design system in one link.
+   A page (the menu, or a game) links /ui/arcade.css and gets the tokens, the
+   fonts and the components. See docs/design-system.md. */
+@import url("tokens.css");
+@import url("fonts.css");
+@import url("components.css");

@@ -3,47 +3,70 @@
 <head>
   <meta charset="utf-8">
   <title>Arcade</title>
+  <link rel="icon" href="data:,">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link rel="stylesheet" href="/selector.css">
+  <link rel="stylesheet" href="/ui/arcade.css">
+  <link rel="stylesheet" href="/menu.css">
   <script src="/shim.js"></script>
 </head>
-<body>
+<body class="ui-page mode-wake">
+  <!-- The world behind the menu: sky, stars, sun, and a floor that moves. -->
+  <div id="backdrop" aria-hidden="true">
+    <div class="stars near"></div>
+    <div class="stars far"></div>
+    <div class="sun"></div>
+    <div class="floor"><div class="grid"></div></div>
+    <div class="horizon"></div>
+  </div>
+
   <main id="menu">
-    <header>
-      <h1>Arcade</h1>
+    <header id="top">
+      <h1 id="logo" class="ui-logo">ARCADE</h1>
       <p id="pads" aria-live="polite"></p>
     </header>
-    <section id="grid" aria-label="Games"></section>
-    <p id="empty" hidden>No games yet. Put a USB drive with an <code>arcade-games</code> folder in the Pi.</p>
-    <footer>
-      <span><kbd>D-pad</kbd> Choose</span>
-      <span><kbd class="round">A</kbd> Play</span>
-      <span><kbd>Start</kbd> + <kbd>Select</kbd> Hold in a game to come back here</span>
+
+    <section id="feature">
+      <div id="screen" aria-hidden="true"></div>
+      <div id="info" aria-live="polite"></div>
+    </section>
+
+    <section id="shelf" aria-label="Games"><div id="shelf-track"></div></section>
+
+    <p id="empty" class="ui-panel" hidden>No games yet. Put a USB drive with an <code>arcade-games</code> folder in the Pi.</p>
+
+    <footer id="hints">
+      <span><kbd class="ui-key">D-pad</kbd> Choose</span>
+      <span><kbd class="ui-key is-round">A</kbd> Play</span>
+      <span><kbd class="ui-key">L</kbd><kbd class="ui-key">R</kbd> Jump</span>
+      <span><kbd class="ui-key">Start</kbd>+<kbd class="ui-key">Select</kbd> Hold in a game to come back here</span>
+      <span id="count" class="ui-label"></span>
     </footer>
   </main>
 
-  <div id="wake" class="overlay">
-    <div>
-      <h1>Arcade</h1>
-      <p class="pulse">Press any button</p>
-    </div>
+  <div id="wake">
+    <div id="wake-logo"><h1 class="ui-logo">ARCADE</h1></div>
+    <p id="wake-prompt" class="ui-label ui-blink">Press any button</p>
   </div>
 
+  <div class="ui-crt" aria-hidden="true"></div>
   <div id="stage" hidden></div>
+  <div id="flash" aria-hidden="true"></div>
 
-  <div id="hint" class="banner" hidden>Hold <kbd>Start</kbd> + <kbd>Select</kbd> to go back to the menu</div>
-  <div id="hold" class="banner" hidden><span id="hold-label">Keep holding to go back</span><i id="hold-bar"></i></div>
-  <div id="toast" class="banner" hidden></div>
+  <div id="banners">
+    <div id="hint" class="ui-banner" hidden>Hold <kbd class="ui-key">Start</kbd>+<kbd class="ui-key">Select</kbd> to go back to the menu</div>
+    <div id="hold" class="ui-banner" hidden><span id="hold-label">Keep holding to go back</span><i id="hold-bar"></i></div>
+    <div id="toast" class="ui-banner" hidden></div>
+  </div>
 
-  <div id="admin" class="overlay" hidden>
-    <div class="panel">
-      <h2>Kiosk settings</h2>
+  <div id="admin" hidden>
+    <div class="ui-panel">
+      <h2 class="ui-title">Kiosk settings</h2>
       <dl id="facts"></dl>
       <ul id="actions"></ul>
       <p id="admin-note"></p>
     </div>
   </div>
 
-  <script src="/selector.js"></script>
+  <script type="module" src="/js/main.js"></script>
 </body>
 </html>

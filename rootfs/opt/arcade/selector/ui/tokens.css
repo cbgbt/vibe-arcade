@@ -1,0 +1,63 @@
+/* tokens.css: the values of the design system. Components and pages use these
+   names and no literal colors, sizes or times. See docs/design-system.md. */
+:root {
+  /* One rem is 20 px on a 1080p screen and scales with the screen, so a
+     layout in rem looks the same on each TV. A 16:9 screen is 96 x 54 rem. */
+  font-size: min(1.8519vh, 1.0417vw);
+
+  /* Surfaces, from the back to the front. */
+  --c-void: #07060f;
+  --c-night: #130b2e;
+  --c-panel: #1b1239;
+  --c-panel-hi: #2a1c55;
+  --c-line: #4a35a0;
+
+  /* Text. */
+  --c-text: #f6f3ff;
+  --c-dim: #b3a8e0;
+
+  /* Neon colors. A game's accent color replaces --accent where it has the focus. */
+  --c-pink: #ff3d9a;
+  --c-cyan: #2de2e6;
+  --c-yellow: #ffd23f;
+  --c-orange: #ff7a2f;
+  --c-purple: #9d4edd;
+  --c-green: #5dff8f;
+  --c-danger: #ff5d5d;
+  --accent: var(--c-yellow);
+
+  /* Type. The display font is for names and short labels only. */
+  --font-display: "Press Start 2P", monospace;
+  --font-body: "Chakra Petch", system-ui, sans-serif;
+  --t-xs: 0.8rem;
+  --t-sm: 1rem;
+  --t-md: 1.3rem;
+  --t-lg: 1.7rem;
+  --t-xl: 2.4rem;
+  --t-hero: 5.6rem;
+
+  /* Space. */
+  --s-1: 0.25rem;
+  --s-2: 0.5rem;
+  --s-3: 1rem;
+  --s-4: 1.5rem;
+  --s-5: 2.5rem;
+  --s-edge: 3.5rem;   /* From the screen edge to the content. */
+
+  /* Shape. Corners are small and square, as on old hardware. */
+  --r-sm: 0.2rem;
+  --r-md: 0.45rem;
+  --border: 0.15rem;
+
+  /* Motion. */
+  --m-fast: 120ms;
+  --m-med: 260ms;
+  --m-slow: 520ms;
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-in: cubic-bezier(0.6, 0, 0.9, 0.4);
+  --ease-overshoot: cubic-bezier(0.3, 1.7, 0.5, 1);
+
+  /* Light. */
+  --glow: 0 0 0.6rem;
+  --shadow-drop: 0 1rem 2.5rem rgb(0 0 0 / 60%);
+}
