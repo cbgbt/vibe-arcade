@@ -28,6 +28,7 @@ Tools: `just`, `qemu-user-static-aarch64` (build), `qemu-system-aarch64-core`
 | `just build` | Makes `out/gamepi.img`. The first build downloads the OS and installs packages (some minutes). Later builds take seconds. |
 | `just flash /dev/sdX` | Erases the card, writes the image, checks it, and adds the site settings. |
 | `just usb /run/media/$USER/DRIVE` | Puts `games/` on a USB drive as `arcade-games/`. |
+| `just check` | Examines the games against the standard and the scripts for syntax errors. |
 | `just dev` | Runs the menu and the games on this computer at <http://localhost:8080/>. |
 | `just vm-prepare`, `just vm-start` | Starts the image in QEMU. See "Test in a VM". |
 | `just players gamepi.local` | Copies the player order from the Pi into `config/players.json`. |
@@ -37,11 +38,20 @@ Before the first `just flash`, copy `config/site.env.example` to
 
 ## Add or change games
 
-A game is a folder in `games/` with these files:
+A game is a folder in `games/`. [docs/game-standard.md](docs/game-standard.md)
+is the rule for its content. In short:
 
 - `index.html`: the game. It must work from a local web server with no network.
-- `game.json` (optional): `{ "title": "...", "players": "1-2", "description": "...", "thumb": "thumb.png" }`
-- `thumb.png` or `thumb.svg` (optional): the picture on the menu, 16:9.
+- `game.json` (optional): title, players, description, genre, year, author,
+  accent color, demo type.
+- `cover.png` (optional): the box art on the menu shelf, portrait 3:4.
+- A demo (optional): the game plays itself in attract mode, or a short
+  `demo.webm` video. The menu shows it when the game has the focus.
+
+`just check` examines each game against the standard. The sample games use a
+shared `kit.js` (pixel screen, input, sound, join screen); each folder has
+its own copy, because a folder must work alone. `games/.make/` has the
+scripts that drew the covers and recorded the video demo.
 
 There are two procedures to put games on the Pi:
 
@@ -56,10 +66,22 @@ What a game gets from the kiosk:
 
 - `navigator.getGamepads()[0]` is always Player 1 and `[1]` is Player 2. All
   gamepads have the "standard" mapping (A is button 0, Select 8, Start 9,
-  d-pad 12 to 15).
+  d-pad 12 to 15). A short press is not lost when the page draws slowly.
+- `navigator.arcade.attract` is `true` when the menu shows the game as a demo.
 - Start + Select held for 2 seconds closes the game. A game must not use
   that chord.
 - The pointer is hidden.
+
+## The menu and the design system
+
+The menu is a shelf of 3D game boxes above a retro grid floor, with a screen
+that shows the demo of the game that has the focus.
+[docs/design-system.md](docs/design-system.md) describes the design system:
+its principles, colors, type, components, motion and sounds. Its files are
+in `rootfs/opt/arcade/selector/ui/` and the kiosk serves them at `/ui/`.
+
+Menu controls: d-pad chooses, A plays, L and R jump 5 games. After 3 minutes
+with no input the menu shows the title screen again.
 
 ## Player order
 
@@ -120,7 +142,9 @@ screenshot and `just vm-ssh` opens a shell. The VM has test gamepads at
 
 QEMU has no Raspberry Pi 5 machine. The VM tests all the software above the
 kernel: login, the desktop, Chromium, the menu, the gamepad service, and the
-USB game update. It does not test the Pi firmware, the Pi kernel, Wi-Fi,
+USB game update. The VM draws the menu at about 4 frames in a second,
+because it emulates the processor and has no graphics hardware; that is not
+the speed of the Pi. It does not test the Pi firmware, the Pi kernel, Wi-Fi,
 HDMI sound, or the partition resize at first boot.
 
 ## Layout
@@ -130,10 +154,11 @@ HDMI sound, or the partition resize at first boot.
 | `config/base-image.env` | The official OS image and its checksum. |
 | `config/players.json`, `config/pads.json` | Player order and gamepad button tables. |
 | `config/site.env` | Site settings and secrets. Not in git. |
+| `docs/` | The game standard and the design system. |
 | `games/` | The games. |
 | `rootfs/` | Files that go on the Pi at the same path. |
 | `rootfs/opt/arcade/bin/` | `arcade-server`, `arcade_pads.py`, `arcade-kiosk`, `arcade-usb-sync`. |
-| `rootfs/opt/arcade/selector/` | The menu page and `shim.js`. |
+| `rootfs/opt/arcade/selector/` | The menu page (`js/`, `menu.css`), the design system (`ui/`) and `shim.js`. |
 | `scripts/` | Build, flash and VM scripts. |
 
 ## Design choices

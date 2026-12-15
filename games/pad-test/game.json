@@ -1,1 +1,9 @@
-{ "title": "Gamepad Test", "players": "1-4", "description": "Check each gamepad", "thumb": "thumb.svg" }
+{
+  "title": "Gamepad Test",
+  "players": "1-4",
+  "description": "See what each gamepad sends",
+  "genre": "Tool",
+  "year": 2026,
+  "author": "Office Games",
+  "accent": "#5ab0ff"
+}
