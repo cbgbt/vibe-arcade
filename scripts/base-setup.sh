@@ -34,6 +34,10 @@ systemctl disable userconfig.service
 systemctl mask userconfig.service
 touch /etc/cloud/cloud-init.disabled
 systemctl enable ssh.service getty@tty1.service
+# The text console logs in as pi too (the stock image logs in the wizard user
+# there). An admin with a keyboard gets a shell when the desktop does not start.
+sed -i 's/--autologin rpi-first-boot-wizard/--autologin pi/' /etc/systemd/system/getty@tty1.service.d/autologin.conf
+! grep -rq rpi-first-boot-wizard /etc/systemd /etc/lightdm /etc/sudoers.d
 
 # The kiosk web server runs as its own user.
 useradd --system --home-dir /opt/arcade --shell /usr/sbin/nologin arcade

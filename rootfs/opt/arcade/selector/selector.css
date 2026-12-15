@@ -54,6 +54,8 @@ footer { display: flex; gap: 2.5rem; color: var(--dim); font-size: 0.95rem; alig
   position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; text-align: center;
   background: rgb(13 15 26 / 96%);
 }
+/* Opaque: a see-through layer with an animation above it showed dark blocks in software rendering. */
+#wake { background: var(--bg); }
 #wake h1 { font-size: 5rem; }
 .pulse { font-size: 1.6rem; color: var(--accent); animation: pulse 1.6s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: 0.35; } }
