@@ -1,0 +1,250 @@
+#!/usr/bin/python3
+"""arcade-server: the local web server of the game kiosk.
+
+It serves the selector at / and each game at /games/<id>/, builds the game list
+from the game folders, and gives the pages a small API: status, the live state
+of the gamepads in player order, player assignment, and power. It listens on
+127.0.0.1 only and runs as the unprivileged user `arcade`.
+"""
+import json
+import os
+import socket
+import subprocess
+import sys
+import time
+from http import HTTPStatus
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+ROOT = Path(os.environ.get("ARCADE_ROOT", "/opt/arcade"))
+SELECTOR = ROOT / "selector"
+GAMES = Path(os.environ.get("ARCADE_GAMES", ROOT / "games"))
+RUN = Path(os.environ.get("ARCADE_RUN", "/run/arcade"))
+STATE = Path(os.environ.get("ARCADE_STATE", "/var/lib/arcade"))
+RELEASE = Path(os.environ.get("ARCADE_RELEASE", "/etc/arcade-release"))
+PORT = int(os.environ.get("ARCADE_PORT", "8080"))
+
+# Shortest time between two gamepad messages to one page (250 per second).
+PAD_INTERVAL_S = 0.004
+
+try:
+    from arcade_pads import Pads
+    PADS = Pads(ROOT / "config" / "players.json", STATE / "players.json",
+                ROOT / "config" / "pads.json")
+except ImportError:
+    # A development computer without python3-evdev: pages use the browser's gamepads.
+    PADS = None
+
+# The script tag the server adds to every game page. The shim gives the game a
+# player-ordered navigator.getGamepads().
+SHIM_TAG = b'<script src="/shim.js"></script>'
+
+
+def read_json(path, default):
+    """Return the JSON content of `path`, or `default` when it is absent or bad."""
+    try:
+        return json.loads(Path(path).read_text())
+    except (OSError, ValueError):
+        return default
+
+
+def game_list():
+    """Return one entry for each folder in GAMES that has an index.html."""
+    games = []
+    if not GAMES.is_dir():
+        return games
+    for folder in sorted(GAMES.iterdir()):
+        if not (folder / "index.html").is_file():
+            continue
+        meta = read_json(folder / "game.json", {})
+        thumb = meta.get("thumb")
+        if not thumb:
+            thumb = next((n for n in ("thumb.png", "thumb.svg", "thumb.jpg")
+                          if (folder / n).is_file()), None)
+        games.append({
+            "id": folder.name,
+            "title": meta.get("title", folder.name),
+            "players": meta.get("players", ""),
+            "description": meta.get("description", ""),
+            "path": f"/games/{folder.name}/",
+            "thumb": f"/games/{folder.name}/{thumb}" if thumb else None,
+        })
+    return games
+
+
+def addresses():
+    """Return the IP addresses this machine uses for outgoing traffic."""
+    found = []
+    for family, target in ((socket.AF_INET, "192.0.2.1"), (socket.AF_INET6, "2001:db8::1")):
+        try:
+            with socket.socket(family, socket.SOCK_DGRAM) as sock:
+                sock.connect((target, 9))
+                found.append(sock.getsockname()[0])
+        except OSError:
+            pass
+    return found
+
+
+def status():
+    """Return what the admin panel shows and what the selector polls."""
+    return {
+        "hostname": socket.gethostname(),
+        "addresses": addresses(),
+        "release": RELEASE.read_text().strip() if RELEASE.is_file() else "dev",
+        "pads": {"managed": PADS is not None,
+                 "players": PADS.snapshot() if PADS else [],
+                 "ports": PADS.config if PADS else {}},
+        "usbSync": read_json(RUN / "usb-sync.json", None),
+    }
+
+
+def assign_players(order):
+    """Save a new port-to-player map.
+
+    `order` lists current player numbers; the pad that is now player order[0]
+    becomes Player 1, order[1] becomes Player 2, and so on. The gamepad reader
+    sees the saved file and binds the ports again.
+    """
+    port_of = {p["player"]: p["port"] for p in (PADS.snapshot() if PADS else []) if p}
+    new = {}
+    for index, current in enumerate(order):
+        if current not in port_of:
+            raise ValueError(f"no pad is player {current}")
+        new[port_of[current]] = index + 1
+    if len(new) != len(order):
+        raise ValueError("a pad was chosen twice")
+    saved = read_json(STATE / "players.json", None)
+    if saved is None:
+        saved = read_json(ROOT / "config" / "players.json", {})
+    ports = {k: v for k, v in saved.get("ports", {}).items()
+             if k not in new and v not in new.values()}
+    ports.update(new)
+    STATE.mkdir(parents=True, exist_ok=True)
+    tmp = STATE / "players.json.tmp"
+    tmp.write_text(json.dumps({"ports": ports}, indent=2) + "\n")
+    tmp.replace(STATE / "players.json")
+    return {"ports": ports}
+
+
+class Handler(SimpleHTTPRequestHandler):
+    """Static files for the selector and the games, plus the /api routes."""
+
+    server_version = "arcade"
+
+    def translate_path(self, path):
+        clean = path.split("?", 1)[0].split("#", 1)[0]
+        if clean.startswith("/games/"):
+            base, rest = GAMES, clean[len("/games/"):]
+        else:
+            base, rest = SELECTOR, clean.lstrip("/")
+        target = (base / rest).resolve()
+        if base.resolve() not in (target, *target.parents):
+            return str(base / "__outside__")
+        return str(target)
+
+    def end_headers(self):
+        # Games change on disk without a server restart; never serve stale files.
+        self.send_header("Cache-Control", "no-store")
+        super().end_headers()
+
+    def send_json(self, body, code=HTTPStatus.OK):
+        data = json.dumps(body).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        route = self.path.split("?", 1)[0]
+        if route == "/games.json":
+            return self.send_json(game_list())
+        if route == "/api/status":
+            return self.send_json(status())
+        if route == "/api/pads/stream":
+            return self.send_pads()
+        if route.startswith("/games/"):
+            path = Path(self.translate_path(self.path))
+            if path.is_dir():
+                path = path / "index.html"
+            if path.suffix in (".html", ".htm") and path.is_file():
+                return self.send_game_page(path)
+        return super().do_GET()
+
+    def send_pads(self):
+        """Send the gamepad state as server-sent events until the page closes."""
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", "text/event-stream")
+        self.end_headers()
+        seen = -1
+        try:
+            while True:
+                if PADS is None:
+                    self.wfile.write(b'data: {"managed": false}\n\n')
+                    return
+                version = PADS.wait(seen, timeout=15)
+                if version == seen:
+                    self.wfile.write(b": still here\n\n")
+                    continue
+                seen = version
+                pads = [p and {"id": f'{p["name"]} (Player {p["player"]})',
+                               "b": p["buttons"], "a": p["axes"]} for p in PADS.snapshot()]
+                message = json.dumps({"managed": True, "pads": pads}, separators=(",", ":"))
+                self.wfile.write(b"data: " + message.encode() + b"\n\n")
+                time.sleep(PAD_INTERVAL_S)
+        except OSError:
+            pass  # The page closed.
+
+    def send_game_page(self, path):
+        """Send a game's HTML page with the shim as its first script."""
+        html = path.read_bytes()
+        lower = html.lower()
+        at = lower.find(b"<head")
+        at = lower.find(b">", at) + 1 if at >= 0 else 0
+        html = html[:at] + SHIM_TAG + html[at:]
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(html)))
+        self.end_headers()
+        self.wfile.write(html)
+
+    def do_POST(self):
+        # A page from another origin cannot set this header without a preflight,
+        # and the server answers no preflight.
+        if self.headers.get("X-Arcade") != "1":
+            return self.send_json({"error": "missing X-Arcade header"}, HTTPStatus.FORBIDDEN)
+        length = int(self.headers.get("Content-Length") or 0)
+        body = read_body(self.rfile.read(length))
+        route = self.path.split("?", 1)[0]
+        try:
+            if route == "/api/players":
+                return self.send_json(assign_players(list(body.get("order", []))))
+            if route == "/api/power":
+                action = body.get("action")
+                if action not in ("reboot", "poweroff"):
+                    raise ValueError("action must be reboot or poweroff")
+                subprocess.run(["systemctl", "--no-block", action], check=True)
+                return self.send_json({"ok": action})
+        except (ValueError, OSError, subprocess.CalledProcessError) as err:
+            return self.send_json({"error": str(err)}, HTTPStatus.BAD_REQUEST)
+        return self.send_json({"error": "no such route"}, HTTPStatus.NOT_FOUND)
+
+    def log_message(self, fmt, *args):
+        # Log errors only; the selector polls and would flood the journal.
+        if args and str(args[1] if len(args) > 1 else "").startswith(("4", "5")):
+            sys.stderr.write("%s %s\n" % (self.address_string(), fmt % args))
+
+
+def read_body(raw):
+    """Parse a JSON request body; an empty or bad body is an empty object."""
+    try:
+        body = json.loads(raw or b"{}")
+        return body if isinstance(body, dict) else {}
+    except ValueError:
+        return {}
+
+
+if __name__ == "__main__":
+    if PADS:
+        PADS.start()
+    ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()

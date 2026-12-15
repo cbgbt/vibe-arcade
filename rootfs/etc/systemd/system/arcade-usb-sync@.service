@@ -1,0 +1,6 @@
+[Unit]
+Description=Arcade kiosk game update from USB drive %I
+
+[Service]
+Type=oneshot
+ExecStart=/opt/arcade/bin/arcade-usb-sync %I

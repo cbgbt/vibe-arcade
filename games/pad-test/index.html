@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Gamepad Test</title>
+<style>
+  :root { font-family: system-ui, "Noto Sans", "DejaVu Sans", sans-serif; font-size: clamp(13px, 1.15vw, 26px); }
+  html, body { height: 100%; margin: 0; background: #0d0f1a; color: #f2f3f8; overflow: hidden; }
+  body { display: grid; grid-template-rows: auto 1fr auto; padding: 2rem 3rem; gap: 1.2rem; box-sizing: border-box; }
+  h1 { margin: 0; font-size: 2rem; }
+  p { margin: 0; color: #9aa0bd; }
+  #pads { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 1.2rem; min-height: 0; }
+  .pad { background: #171a2b; border: 0.15rem solid #2a2f4a; border-radius: 1rem; padding: 1rem 1.3rem; min-height: 0; overflow: hidden; }
+  .pad.on { border-color: #ffcf3f; }
+  .pad h2 { margin: 0 0 0.2rem; font-size: 1.3rem; }
+  .pad .id { color: #9aa0bd; font-size: 0.8rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.8rem; }
+  .b { min-width: 3.6rem; padding: 0.25rem 0.5rem; border-radius: 0.5rem; border: 0.12rem solid #2a2f4a; text-align: center; font-size: 0.85rem; color: #9aa0bd; }
+  .b.down { background: #ffcf3f; border-color: #ffcf3f; color: #0d0f1a; font-weight: 700; }
+  .axis { width: 6.5rem; font-size: 0.8rem; color: #9aa0bd; }
+  .axis i { display: block; height: 0.5rem; margin-top: 0.2rem; border-radius: 0.25rem; background: #2a2f4a; position: relative; }
+  .axis i::after { content: ""; position: absolute; top: -0.15rem; width: 0.8rem; height: 0.8rem; border-radius: 50%; background: #5fb0ff; left: calc(var(--v) * 100% - 0.4rem); }
+</style>
+</head>
+<body>
+<h1>Gamepad Test</h1>
+<div id="pads"></div>
+<p>Press buttons on each gamepad. The panel number is the player number. Hold Start + Select to go back to the menu.</p>
+<script>
+// Shows what the browser reads from each player's gamepad, in player order.
+const NAMES = ['A', 'B', 'X', 'Y', 'L1', 'R1', 'L2', 'R2', 'Select', 'Start', 'L3', 'R3', 'Up', 'Down', 'Left', 'Right', 'Home'];
+const AXES = ['Left X', 'Left Y', 'Right X', 'Right Y'];
+const panels = [0, 1, 2, 3].map((i) => {
+  const panel = document.createElement('section');
+  panel.className = 'pad';
+  panel.innerHTML = `<h2>Player ${i + 1}</h2><div class="id">Not connected. Press a button on this gamepad.</div><div class="row buttons"></div><div class="row axes"></div>`;
+  document.getElementById('pads').append(panel);
+  return panel;
+});
+function draw() {
+  navigator.getGamepads().forEach((pad, i) => {
+    const panel = panels[i];
+    if (!panel) return;
+    panel.classList.toggle('on', Boolean(pad));
+    if (!pad) return;
+    panel.querySelector('.id').textContent = `${pad.id} · mapping: ${pad.mapping || 'none'}`;
+    const buttons = panel.querySelector('.buttons');
+    while (buttons.children.length < pad.buttons.length) buttons.append(Object.assign(document.createElement('span'), { className: 'b' }));
+    pad.buttons.forEach((button, n) => {
+      const cell = buttons.children[n];
+      cell.textContent = pad.mapping === 'standard' ? (NAMES[n] || n) : `B${n}`;
+      cell.classList.toggle('down', button.pressed);
+    });
+    const axes = panel.querySelector('.axes');
+    while (axes.children.length < pad.axes.length) axes.append(Object.assign(document.createElement('span'), { className: 'axis', innerHTML: '<b></b><i></i>' }));
+    pad.axes.forEach((value, n) => {
+      const cell = axes.children[n];
+      cell.firstChild.textContent = `${AXES[n] || 'Axis ' + n} ${value.toFixed(2)}`;
+      cell.lastChild.style.setProperty('--v', (value + 1) / 2);
+    });
+  });
+  requestAnimationFrame(draw);
+}
+draw();
+</script>
+</body>
+</html>

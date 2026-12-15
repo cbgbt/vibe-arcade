@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Star Catcher</title>
+<style>
+  html, body { height: 100%; margin: 0; background: #0d0f1a; overflow: hidden; }
+  canvas { display: block; width: 100vw; height: 100vh; object-fit: contain; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+// Star Catcher: each player moves a basket and catches falling stars for 60 seconds.
+// A rock costs two points. Player 1 is gamepad index 0, Player 2 is index 1.
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+const W = 1280, H = 720, ROUND_S = 60;
+const COLORS = ['#5fb0ff', '#ff8fb1'];
+const keys = new Set();
+addEventListener('keydown', (e) => keys.add(e.key));
+addEventListener('keyup', (e) => keys.delete(e.key));
+function fit() { canvas.width = W; canvas.height = H; }
+fit();
+
+let baskets, things, timeLeft, phase = 'title', spawnIn = 0, last = performance.now(), startWasDown = false;
+
+function reset(players) {
+  baskets = Array.from({ length: players }, (_, i) => ({ x: W * (i + 1) / (players + 1), score: 0 }));
+  things = [];
+  timeLeft = ROUND_S;
+  phase = 'play';
+}
+
+/** Horizontal input of a player, from -1 to 1. */
+function steer(i) {
+  const pad = navigator.getGamepads()[i];
+  let x = 0;
+  if (pad) {
+    if (Math.abs(pad.axes[0]) > 0.2) x = pad.axes[0];
+    if (pad.buttons[14]?.pressed) x = -1;
+    if (pad.buttons[15]?.pressed) x = 1;
+  }
+  const [left, right] = i === 0 ? ['ArrowLeft', 'ArrowRight'] : ['a', 'd'];
+  if (keys.has(left)) x = -1;
+  if (keys.has(right)) x = 1;
+  return x;
+}
+
+/** Which players pressed A or Start (or Enter) this frame: 0 none, else the player count to start with. */
+function startRequest() {
+  const pads = navigator.getGamepads();
+  const down = pads.map((p) => Boolean(p && (p.buttons[0]?.pressed || p.buttons[9]?.pressed)));
+  const any = down.some(Boolean) || keys.has('Enter');
+  const fresh = any && !startWasDown;
+  startWasDown = any;
+  if (!fresh) return 0;
+  return pads.filter(Boolean).length >= 2 ? 2 : 1;
+}
+
+function update(dt) {
+  if (phase !== 'play') {
+    const players = startRequest();
+    if (players) reset(players);
+    return;
+  }
+  startRequest();
+  timeLeft -= dt;
+  if (timeLeft <= 0) { phase = 'over'; return; }
+  baskets.forEach((b, i) => { b.x = Math.max(70, Math.min(W - 70, b.x + steer(i) * 760 * dt)); });
+  spawnIn -= dt;
+  if (spawnIn <= 0) {
+    spawnIn = 0.28 + Math.random() * 0.3;
+    things.push({ x: 40 + Math.random() * (W - 80), y: -30, speed: 230 + Math.random() * 260 + (ROUND_S - timeLeft) * 4, rock: Math.random() < 0.22, spin: Math.random() * 6 });
+  }
+  for (const t of things) {
+    t.y += t.speed * dt;
+    t.spin += dt * 3;
+    if (t.y > H - 110 && t.y < H - 50) {
+      const b = baskets.find((k) => Math.abs(k.x - t.x) < 78);
+      if (b) { b.score = Math.max(0, b.score + (t.rock ? -2 : 1)); t.y = H + 100; }
+    }
+  }
+  things = things.filter((t) => t.y < H + 60);
+}
+
+function star(x, y, r, spin) {
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const a = spin + i * Math.PI / 5, d = i % 2 ? r * 0.45 : r;
+    ctx.lineTo(x + Math.cos(a) * d, y + Math.sin(a) * d);
+  }
+  ctx.closePath();
+  ctx.fill();
+}
+
+function text(s, x, y, size, color = '#f2f3f8', align = 'center') {
+  ctx.font = `700 ${size}px system-ui, "Noto Sans", "DejaVu Sans", sans-serif`;
+  ctx.fillStyle = color;
+  ctx.textAlign = align;
+  ctx.fillText(s, x, y);
+}
+
+function draw() {
+  const sky = ctx.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, '#1a1447');
+  sky.addColorStop(1, '#3b1d5e');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, W, H);
+  if (phase === 'title') {
+    ctx.fillStyle = '#ffcf3f';
+    star(W / 2, 230, 90, -Math.PI / 2);
+    text('Star Catcher', W / 2, 410, 84);
+    text('Move with the d-pad or the left stick. Catch stars. A rock costs 2 points.', W / 2, 480, 28, '#c9c4e8');
+    text('Press A to start', W / 2, 580, 40, '#ffcf3f');
+    return;
+  }
+  for (const t of things) {
+    if (t.rock) { ctx.fillStyle = '#8d8799'; ctx.beginPath(); ctx.arc(t.x, t.y, 24, 0, 7); ctx.fill(); }
+    else { ctx.fillStyle = '#ffcf3f'; star(t.x, t.y, 26, t.spin); }
+  }
+  baskets.forEach((b, i) => {
+    ctx.fillStyle = COLORS[i];
+    ctx.beginPath();
+    ctx.moveTo(b.x - 78, H - 100); ctx.lineTo(b.x + 78, H - 100); ctx.lineTo(b.x + 58, H - 44); ctx.lineTo(b.x - 58, H - 44);
+    ctx.closePath();
+    ctx.fill();
+    text(`P${i + 1}`, b.x, H - 60, 28, '#0d0f1a');
+    text(`P${i + 1}  ${b.score}`, i === 0 ? 40 : W - 40, 64, 44, COLORS[i], i === 0 ? 'left' : 'right');
+  });
+  text(String(Math.max(0, Math.ceil(timeLeft))), W / 2, 64, 44);
+  if (phase === 'over') {
+    ctx.fillStyle = 'rgb(13 15 26 / 78%)';
+    ctx.fillRect(0, 0, W, H);
+    const best = Math.max(...baskets.map((b) => b.score));
+    const winners = baskets.map((b, i) => (b.score === best ? i + 1 : 0)).filter(Boolean);
+    const line = baskets.length === 1 ? `You caught ${best}` : winners.length > 1 ? `A tie at ${best}` : `Player ${winners[0]} wins with ${best}`;
+    text(line, W / 2, 330, 72);
+    text('Press A to play again', W / 2, 430, 36, '#ffcf3f');
+  }
+}
+
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  update(dt);
+  draw();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

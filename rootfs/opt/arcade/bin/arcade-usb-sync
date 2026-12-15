@@ -1,0 +1,42 @@
+#!/bin/sh
+# arcade-usb-sync DEVICE: copies games from a USB drive to the kiosk.
+#
+# udev starts this script when a USB drive is connected (also at boot). When
+# the drive has an `arcade-games` folder with a game in it, the script makes
+# /opt/arcade/games the same as that folder: new and changed games are copied,
+# and games that are not on the drive are removed. A drive without that
+# folder is ignored. Without a drive, the games on the Pi stay as they are.
+set -eu
+DEVICE="/dev/$1"
+MOUNT="/run/arcade/usb-$1"
+GAMES=/opt/arcade/games
+REPORT=/run/arcade/usb-sync.json
+
+report() {
+    printf '{"time": %s, "ok": %s, "message": "%s"}\n' "$(date +%s)" "$1" "$2" > "$REPORT.tmp"
+    chmod 644 "$REPORT.tmp"
+    mv "$REPORT.tmp" "$REPORT"
+}
+
+mkdir -p "$MOUNT"
+mount -o ro,nosuid,nodev,noexec "$DEVICE" "$MOUNT" || exit 0
+trap 'umount "$MOUNT" 2>/dev/null; rmdir "$MOUNT" 2>/dev/null' EXIT
+
+SOURCE="$MOUNT/arcade-games"
+[ -d "$SOURCE" ] || exit 0
+if ! ls "$SOURCE"/*/index.html >/dev/null 2>&1; then
+    report false "The USB drive has an arcade-games folder but no game in it. Nothing changed."
+    exit 0
+fi
+
+# -c compares content, because FAT drives do not keep exact file times.
+changes=$(rsync -rc --delete --delay-updates --chmod=D755,F644 --out-format='%n' \
+    --exclude='.*' "$SOURCE/" "$GAMES/" | wc -l)
+count=$(ls -d "$GAMES"/*/ 2>/dev/null | wc -l)
+sync
+if [ "$changes" -gt 0 ]; then
+    report true "Games updated from the USB drive: $count games. You can remove the drive."
+    echo "updated $changes paths from $DEVICE; $count games"
+else
+    echo "no change from $DEVICE"
+fi

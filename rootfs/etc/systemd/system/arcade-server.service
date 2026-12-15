@@ -1,0 +1,20 @@
+[Unit]
+Description=Arcade kiosk server (menu, games and gamepads on 127.0.0.1:8080)
+Before=display-manager.service
+
+[Service]
+User=arcade
+# Group input can read the gamepads.
+SupplementaryGroups=input
+ExecStart=/opt/arcade/bin/arcade-server
+Restart=always
+RestartSec=1
+StateDirectory=arcade
+RuntimeDirectory=arcade
+RuntimeDirectoryPreserve=yes
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

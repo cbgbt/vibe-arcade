@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Arcade</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="stylesheet" href="/selector.css">
+  <script src="/shim.js"></script>
+</head>
+<body>
+  <main id="menu">
+    <header>
+      <h1>Arcade</h1>
+      <p id="pads" aria-live="polite"></p>
+    </header>
+    <section id="grid" aria-label="Games"></section>
+    <p id="empty" hidden>No games yet. Put a USB drive with an <code>arcade-games</code> folder in the Pi.</p>
+    <footer>
+      <span><kbd>D-pad</kbd> Choose</span>
+      <span><kbd class="round">A</kbd> Play</span>
+      <span><kbd>Start</kbd> + <kbd>Select</kbd> Hold in a game to come back here</span>
+    </footer>
+  </main>
+
+  <div id="wake" class="overlay">
+    <div>
+      <h1>Arcade</h1>
+      <p class="pulse">Press any button</p>
+    </div>
+  </div>
+
+  <div id="stage" hidden></div>
+
+  <div id="hint" class="banner" hidden>Hold <kbd>Start</kbd> + <kbd>Select</kbd> to go back to the menu</div>
+  <div id="hold" class="banner" hidden><span id="hold-label">Keep holding to go back</span><i id="hold-bar"></i></div>
+  <div id="toast" class="banner" hidden></div>
+
+  <div id="admin" class="overlay" hidden>
+    <div class="panel">
+      <h2>Kiosk settings</h2>
+      <dl id="facts"></dl>
+      <ul id="actions"></ul>
+      <p id="admin-note"></p>
+    </div>
+  </div>
+
+  <script src="/selector.js"></script>
+</body>
+</html>

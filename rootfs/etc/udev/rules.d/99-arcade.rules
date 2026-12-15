@@ -1,0 +1,4 @@
+# A USB drive with a filesystem: do not let the desktop mount it or show a
+# dialog, and start the game update for it.
+ACTION=="add", SUBSYSTEM=="block", ENV{ID_BUS}=="usb", ENV{ID_FS_USAGE}=="filesystem", \
+  ENV{UDISKS_IGNORE}="1", TAG+="systemd", ENV{SYSTEMD_WANTS}+="arcade-usb-sync@%k.service"

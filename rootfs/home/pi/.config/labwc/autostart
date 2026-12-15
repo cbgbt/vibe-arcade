@@ -1,0 +1,3 @@
+# Game kiosk: Chromium full screen on the selector.
+# To stop the kiosk at boot, put a # before the next line and restart.
+/opt/arcade/bin/arcade-kiosk &

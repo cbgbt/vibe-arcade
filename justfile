@@ -1,0 +1,46 @@
+# Office Pi game kiosk: build the SD card image, test it in a VM, flash it.
+
+# List the recipes.
+default:
+    @just --list
+
+# Build out/gamepi.img (the first build downloads the OS and takes some minutes).
+build:
+    scripts/build-image.sh
+
+# Erase an SD card and write the image and the site settings, for example: just flash /dev/sdb
+flash device: build
+    scripts/flash.sh {{device}}
+
+# Put the games on a mounted USB drive, for example: just usb /run/media/$USER/DRIVE
+usb folder:
+    scripts/usb-games.sh {{folder}}
+
+# Run the selector and the games on this computer at http://localhost:8080/
+dev:
+    ARCADE_ROOT=rootfs/opt/arcade ARCADE_GAMES=games ARCADE_RUN=out/run ARCADE_STATE=out/state python3 rootfs/opt/arcade/bin/arcade-server
+
+# Copy the player order that was set on the Pi into this repo, for example: just players gamepi.local
+players host:
+    ssh pi@{{host}} 'cat /var/lib/arcade/players.json' > config/players.json
+    @cat config/players.json
+
+# Make the test machine from the built image.
+vm-prepare: build
+    scripts/vm.sh prepare
+
+# Start the test machine (SSH: just vm-ssh).
+vm-start:
+    scripts/vm.sh start
+
+# Stop the test machine.
+vm-stop:
+    scripts/vm.sh stop
+
+# Save a screenshot of the test machine, for example: just vm-shot out/vm/screen.png
+vm-shot file:
+    scripts/vm.sh shot {{file}}
+
+# Run a command in the test machine, or open a shell.
+vm-ssh *command:
+    scripts/vm.sh ssh {{command}}

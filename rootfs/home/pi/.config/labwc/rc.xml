@@ -1,0 +1,9 @@
+<?xml version="1.0"?>
+<openbox_config xmlns="http://openbox.org/3.4/rc">
+  <keyboard>
+    <!-- arcade-kiosk sends this key once at start to hide the pointer. -->
+    <keybind key="C-A-W-h">
+      <action name="HideCursor"/>
+    </keybind>
+  </keyboard>
+</openbox_config>
