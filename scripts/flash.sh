@@ -6,7 +6,17 @@
 # larger than 300 GB, and it reads the card back to check the write.
 . "$(dirname "$0")/lib.sh"
 DEVICE="${1:-}"
-[ -b "$DEVICE" ] || die "usage: flash.sh /dev/sdX [--yes]   (find the card with: lsblk -o NAME,SIZE,RM,TRAN,MODEL)"
+[ -n "$DEVICE" ] || die "usage: flash.sh /dev/sdX [--yes]   (find the card with: lsblk -o NAME,SIZE,RM,TRAN,MODEL)"
+IMG="$OUT/gamepi.img"
+[ -f "$IMG" ] || die "out/gamepi.img is missing; run: just build"
+[ -f "$REPO/config/site.env" ] || die "config/site.env is missing; copy config/site.env.example"
+
+check_card "$DEVICE"
+SIZE="$(lsblk -bdno SIZE "$DEVICE")"
+[ "$SIZE" -le 300000000000 ] || die "$DEVICE is larger than 300 GB; refusing"
+[ "$SIZE" -ge "$(stat -c %s "$IMG")" ] || die "the card is smaller than the image"
+
+lsblk -o NAME,SIZE,RM,TRAN,MODEL)"
 IMG="$OUT/gamepi.img"
 [ -f "$IMG" ] || die "out/gamepi.img is missing; run: just build"
 [ -f "$REPO/config/site.env" ] || die "config/site.env is missing; copy config/site.env.example"
@@ -40,8 +50,7 @@ GOT="$(sudo dd if="$DEVICE" bs=4M iflag=direct,count_bytes count="$BYTES" status
 say "Adding the site settings"
 sudo partprobe "$DEVICE"
 sudo udevadm settle
-case "$DEVICE" in *[0-9]) PART="${DEVICE}p" ;; *) PART="$DEVICE" ;; esac
-mount_root "$PART"
+mount_root "$(partitions_of "$DEVICE")"
 "$REPO/scripts/apply-site.sh" "$ROOT"
 sudo sync
 release

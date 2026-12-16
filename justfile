@@ -16,9 +16,18 @@ flash device: build
 usb folder:
     scripts/usb-games.sh {{folder}}
 
+# Put the games on a kiosk SD card without a new flash, for example: just card-games /dev/sdb
+card-games device:
+    scripts/card-games.sh {{device}}
+
+# Put the games on a Pi that is on the network, for example: just push-games gamepi.local
+push-games host:
+    scripts/push-games.sh {{host}}
+
 # Examine each game in games/ against docs/game-standard.md.
 check:
     scripts/check-games.py
+    for f in scripts/*.sh; do bash -n "$f"; done
     python3 -m py_compile rootfs/opt/arcade/bin/arcade-server rootfs/opt/arcade/bin/arcade_pads.py scripts/check-games.py
     for f in rootfs/opt/arcade/selector/*.js rootfs/opt/arcade/selector/js/*.js rootfs/opt/arcade/selector/ui/*.js; do node --check "$f"; done
 

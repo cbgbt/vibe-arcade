@@ -14,8 +14,8 @@ mount_root "${LOOP}p"
 
 sudo rsync -a --exclude=__pycache__ --chown=root:root "$REPO/rootfs/" "$ROOT/"
 sudo chown -R 1000:1000 "$ROOT/home/pi"
-sudo install -d "$ROOT/opt/arcade/config" "$ROOT/opt/arcade/games"
-sudo rsync -a --delete --exclude=".*" --chown=root:root --chmod=D755,F644 "$REPO/games/" "$ROOT/opt/arcade/games/"
+sudo install -d "$ROOT/opt/arcade/config"
+copy_games
 sudo install -m 644 "$REPO/config/players.json" "$REPO/config/pads.json" "$ROOT/opt/arcade/config/"
 sudo systemctl --quiet --root="$ROOT" enable arcade-server.service
 

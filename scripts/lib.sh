@@ -40,6 +40,31 @@ in_chroot() {
     return $status
 }
 
+# check_card DEVICE: stop unless DEVICE is a whole removable disk with a card
+# in it and no mounted partitions.
+check_card() {
+    [ -b "$1" ] || die "$1 is not a device (find the card with: lsblk -o NAME,SIZE,RM,TRAN,MODEL)"
+    [ "$(lsblk -dno TYPE "$1")" = disk ] || die "$1 is a partition; give the whole card"
+    [ "$(cat "/sys/block/$(basename "$1")/removable")" = 1 ] || die "$1 is not removable; this is not an SD card reader"
+    [ "$(lsblk -bdno SIZE "$1")" -gt 0 ] || die "$1 has no card in it"
+    if lsblk -no MOUNTPOINTS "$1" | grep -q .; then
+        die "$1 has mounted partitions; unmount them first"
+    fi
+}
+
+# partitions_of DEVICE: print the prefix that a partition number follows,
+# for example /dev/sdb or /dev/mmcblk0p.
+partitions_of() {
+    case "$1" in *[0-9]) echo "${1}p" ;; *) echo "$1" ;; esac
+}
+
+# copy_games: make the games of the kiosk mounted at $ROOT the same as games/.
+copy_games() {
+    sudo install -d "$ROOT/opt/arcade/games"
+    sudo rsync -rc --delete --exclude=".*" --chown=root:root --chmod=D755,F644 \
+        "$REPO/games/" "$ROOT/opt/arcade/games/"
+}
+
 release() {
     if [ -n "$ROOT" ]; then
         sudo umount -R "$ROOT" 2>/dev/null || true

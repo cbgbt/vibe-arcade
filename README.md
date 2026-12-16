@@ -29,6 +29,8 @@ Tools: `just`, `qemu-user-static-aarch64` (build), `qemu-system-aarch64-core`
 | `just flash /dev/sdX` | Erases the card, writes the image, checks it, and adds the site settings. |
 | `just usb /run/media/$USER/DRIVE` | Puts `games/` on a USB drive as `arcade-games/`. |
 | `just check` | Examines the games against the standard and the scripts for syntax errors. |
+| `just card-games /dev/sdX` | Puts `games/` on a kiosk card that is in this computer. No new flash. |
+| `just push-games gamepi.local` | Puts `games/` on a Pi that is on the network, through SSH. |
 | `just dev` | Runs the menu and the games on this computer at <http://localhost:8080/>. |
 | `just vm-prepare`, `just vm-start` | Starts the image in QEMU. See "Test in a VM". |
 | `just players gamepi.local` | Copies the player order from the Pi into `config/players.json`. |
@@ -53,14 +55,18 @@ shared `kit.js` (pixel screen, input, sound, join screen); each folder has
 its own copy, because a folder must work alone. `games/.make/` has the
 scripts that drew the covers and recorded the video demo.
 
-There are two procedures to put games on the Pi:
+There are four procedures to put games on the Pi. Each one makes the games
+on the Pi the same as `games/`, so a game that is not in `games/` is removed.
 
 1. **USB drive.** Run `just usb FOLDER`, then put the drive in the Pi. The Pi
-   makes its games the same as the `arcade-games` folder on the drive and
-   shows a message on the menu. Games that are not on the drive are removed.
-   A drive without an `arcade-games` folder is ignored. With no drive, the
-   games stay as they are.
-2. **New card.** Put the card in this computer and run `just flash /dev/sdX`.
+   copies the `arcade-games` folder of the drive and shows a message on the
+   menu. A drive without an `arcade-games` folder is ignored. With no drive,
+   the games stay as they are.
+2. **The card, in this computer.** Run `just card-games /dev/sdX`. It changes
+   only the games, in seconds.
+3. **The network.** Run `just push-games gamepi.local`. This computer must
+   be able to get to the Pi through SSH; a guest network can prevent that.
+4. **New card.** Run `just flash /dev/sdX`.
 
 What a game gets from the kiosk:
 
