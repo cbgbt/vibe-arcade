@@ -10,10 +10,18 @@
 // or as broken eighths, and the bass is a round wavetable with harmonics, so
 // that it sounds on small speakers.
 //
-// The hook ("the hop") is one bar: a step up, a leap of a sixth to a high
-// note that floats over two beats, as the ball floats in low gravity, and
-// then a tumble down to a chromatic run that anticipates the next bar. All
-// songs quote it.
+// The hook is a rhythm cell, not a line: a note on beat 1, a note on
+// beat 2, silence through beat 3, and two pickup sixteenths ("4 and",
+// "4 a") that step or slide into the next beat 1. The cell plays three
+// bars with the pitches on the chords (beat 1 and beat 2 are a leap and its
+// answer, one long and one short); the fourth bar breaks it and drives into
+// the next phrase, a different way each time. Silence is the groove: the
+// comping stabs, a two-note answer of the counter-line or a rim figure may
+// speak in the gap, but not the lead. Because there are few notes, each one
+// is shaped: a bend into it, a fall off it, a legato slide between the
+// pickups, a late vibrato, a clipped or a held length, an accent or a ghost,
+// and a timbre that moves (a pulse width that settles and breathes, or a
+// wavetable that darkens over the note). All songs quote the cell.
 //
 // All of it is in a function, so that its names do not meet the names of game.js.
 (() => {
@@ -78,6 +86,10 @@
     drop: { pitch: [19, 12, 7, 4, 2, 1, 0], volume: [1, 1, 0.9, 0.7, 0.5, 0.3, 0.15, 0], ticks: 2, kill: 14 },
     // A conga: a small pitch drop at the slap.
     slap: { pitch: [4, 1.5, 0.5, 0], ticks: 2 },
+    // The lead's pulse width: a bright 18 % attack that opens to 35 % in 133 ms, then breathes between 30 and 42 % at 5 Hz.
+    breath: { duty: [0.18, 0.22, 0.27, 0.3, 0.35, 0.4, 0.42, 0.4, 0.35, 0.3], ticks: 6, loop: 4 },
+    // A hollow square that narrows to a reedy 25 % over 350 ms: a note that blooms.
+    bloom: { duty: [0.5, 0.46, 0.42, 0.38, 0.34, 0.3, 0.27, 0.25], ticks: 8 },
     // A minor-third trill at 15 Hz: a shimmer on a floating high note.
     shimmer: { transpose: [0, 3], ticks: 6, loop: 0 },
     // The rim click: left, right, middle in 17 ms, so it has width and sums to mono.
@@ -120,6 +132,16 @@
     roll: { wave: 'synth', waves: [KEYS], volume: 0.6, arpRate: 16, arpMode: 'updown', attack: 0.02, decay: 0.6, sustain: 0.45, release: 0.2 },
   };
 
+  const LEAD_VOICES = {
+    // The lead: a pulse with a soft attack whose width settles and breathes (table 'breath').
+    // A note marked `*` is sung: a smooth vibrato comes in 400 ms into the note.
+    lead: { wave: 'pulse25', volume: 0.82, attack: 0.012, decay: 0.5, sustain: 0.72, release: 0.12, glide: 0.05, table: 'breath', vibratoDelay: 0.4 },
+    // The lead's second color: a wavetable that starts as a bright square and
+    // darkens over 450 ms, with a late vibrato. For the floating notes.
+    glass: { wave: 'synth', volume: 0.82, attack: 0.015, decay: 0.6, sustain: 0.6, release: 0.15, glide: 0.05, vibrato: [0.12, 4.5], vibratoDelay: 0.35,
+      synth: { base: 'square', filter: 'lowpass', cutoff: [0.95, 0.35], resonance: 0.45, frames: 16, time: 0.45 } },
+  };
+
   // ------------------------------------------------------------- main song
 
   // Drum bars. A two-bar rim figure (beat 2 and a ghost late in bar 1;
@@ -160,68 +182,70 @@
     return bars(...list);
   }
 
-  // The lead's A part. Bars 1-2 state the hook and answer it; bars 3-4 move
-  // it up a step (on G minor) and answer lower; bars 5-8 state it a third
-  // time with a new ending that leans on the borrowed B-flat minor, climb to
-  // the high C, and tumble down a turnaround that leads back to bar 1.
+  // The lead. Each 4-bar phrase: the cell three times, then a fourth bar
+  // that drives. A: the cell climbs the chords (a leap up and its answer on
+  // Fmaj7, a fall on Dm9, the leap of a sixth on Gm7), bar 4 pushes up in
+  // dotted eighths to C6, bar 8 tumbles down in sixteenths to the B4 that
+  // leads to bar 1.
   const LEAD_A1 = bars(
-    'A4 . C5 A5 . . . . . G5 . E5 . . C5,C#5 D5',
-    '. . . E5 . F5 . . - . . . . . . A4',
-    'Bb4 . D5 Bb5 . . . . . A5 . F5 . . D5,D#5 E5',
-    '. . . D5 . Bb4 . G4 . . . . - . . G#4');
+    'C5%120=2 . . . A5^2* . . . - . . . . . G5%70 F#5=0.5',
+    'F5@bloom . . . E5_2 . . . - . . . . . C5%75 ~C#5',
+    'D5=1 . . . Bb5:glass . . . - . . . . . A5%80 G#5^1',
+    'G5%130 . . E5_1 . . G5 . Bb5^1 . C6=1 . Bb5%80 A5 G5%70 G#5');
   const LEAD_A2 = bars(
-    'A4 . C5 A5 . . . . G5 . F5 . Eb5 . . D5',
-    '. . F5 A5 . . . . G5 . . F5 . Db5 . .',
-    'C5 . . E5 . G5 . . F#5 . A5 . C6 . . .',
-    'Bb5 . A5 G5 . F5 . . E5 . Db5,C5 . Bb4 . G4 G#4');
-  // A': the hook with a turn at its top, a narrower leap on G minor, a climb
-  // that starts a third higher, and a line that runs up to D6 and into B.
+    'B5,A5=1 . . . C5* . . . - . . . . . Eb5%70 E5=0.5',
+    'F5=2 . . . A5:glass^1 . . . - . . . . . F5%70 Db5^1',
+    'C5@bloom . . . E5=1%80 . . . . . . . . . F#5%75 A5=0.5',
+    'Bb5%130 . . G5 . . A5_1 . E5 . G5%80 F5 E5 Db5^1 C5%70 B4');
+  // A': the cell moves. A leap of a sixth to C6 that falls off; a long
+  // first note and a clipped answer; bar 12 runs down the C9 chord and back
+  // up with the counter-line in thirds; bar 16 climbs and syncopates into B.
   const LEAD_A3 = bars(
-    'A4 . C5 A5 . . . . C6,Bb5 A5 . G5 . E5 C5,C#5 D5',
-    '. . . E5 . F5 . . - . . . . . . A4',
-    'Bb4 . D5 F5 . . . . . A5 . F5 . . D5,D#5 E5',
-    '. . . D5 . Bb4 . G4 . . A4 . Bb4 . B4 .');
+    'E5%120 . . . C6=2_3 . . . . . . . . . B5%70 Bb5^1',
+    'A5* . . . F5=1%85 . . . . . . . . . C5=0.5 C#5',
+    'D5^1=2 . . . G5@bloom . . . - . . . . . A5%75 ~Bb5',
+    'C6=1%130 . Bb5 . G5_1 . E5 . C5 . . E5%80 . F5 G5 G#5=0.5');
   const LEAD_A4 = bars(
-    'C5 . E5 C6 . . . . A5 . G5 . Eb5 . . D5',
-    '. . F5 A5 . . C6,Bb5 A5 G5 . . F5 . Db5 . .',
-    'C5 . . E5 . G5 . . F#5 . A5 . C6 . D6 .',
-    'C6 . Bb5 . A5 G5 . F5 E5 . G5 . Bb5 . . Eb5');
-  // B: the hook turned over. A rising arpeggio to a syncopated high note,
-  // answered by a fall; the pair goes down a step (with the Lydian B natural
-  // on A minor), then the line climbs to D6, the peak of the song, floats on
-  // D-flat major and comes down over C7.
+    'A5:glass . . . C5=1%80 . . . . . . . . . Eb5%70 E5^1',
+    'F5=2%110 . . . D6_2 . . . - . . . . . F5%70 Db5=0.5',
+    'C5@bloom=3 . . . G5* . . . - . . . . . E5%75 ~Eb5',
+    'D5 . F5 . A5^1 . . G5%130 . . E5_1 . C5 . Eb5%80 C#5');
+  // B opens the cell: the lead keeps beats 1 and 2 and holds them longer,
+  // and the counter-line takes the pickups. Bar 20 drives with both voices
+  // in parallel; in bars 21-23 the lead has its pickups again, floats on
+  // D-flat major, and bar 24 tumbles into the floating bars.
   const LEAD_B1 = bars(
-    'D5 . F5 . A5 . . C6 . . . . A5 . . .',
-    'G5 . . F5 . . Db5 . . . . . - . . .',
-    'C5 . E5 . G5 . . B5 . . . . G5 . . .',
-    'F#5 . . E5 . . C5 . . . . . - . . .');
+    'D5%110 . . . A5:glass . . . . . - . . . . .',
+    'G5* . . . F5=2_1 . . . . . . . . . . .',
+    'C5=2 . . . B5^2* . . . . - . . . . . .',
+    'A5%130 . . F#5 . . A5^1 . C6=1 . A5 . F#5%80 . G5 A5=0.5');
   const LEAD_B2 = bars(
-    'Bb4 . D5 . F5 . . A5 . . Bb5 . C6 . D6 .',
-    '. . C6 . Bb5 . A5 . G5 . . E5 . . . .',
-    'F5 . . . . . . . . . . . Ab5 . C6 .',
-    'C6 . Bb5 . G5 . F5 . E5 . G5 . Bb5 . . .');
-  // The floating bars: one long note a bar that then tumbles, and a rise into the stop.
+    'Bb5 . . . D6* . . . - . . . . . C6%70 B5=0.5',
+    'Bb5=1%115 . . . E5:glass . . . - . . . . . G5%70 F#5^1',
+    'F5@bloom . . . C6:glass . . . . . . - . . Bb5%75 ~B5',
+    'C6%130 . . Bb5_1 . . G5 F5 E5 . G5%80 . Bb5 . C6 Bb5=0.5');
+  // The floating bars: the cell with one long note, and a rise into the stop.
   const LEAD_FLOAT = bars(
-    'A5 . . . . . . . . . . . G5,F5 . D5 .',
-    'E5 . . . . . . . . . . . D5,C5 . A4 .',
-    'F5 . . . . . . . . . . . E5,D5 . Bb4 .',
-    'G5 . . . . . A5 . Bb5 . C6 . - . . .');
-  // The return: the hook with a shimmer on its floating note, the G-minor bar
-  // with the turn, then the climb of A' and the turnaround of A.
+    'A5:glass . . . . . . . . - . . . . F5%70 D5^1',
+    'E5* . . . . . . . . - . . . . G5 ~F#5',
+    'F5:glass^1 . . . . . . . . - . . . . F5%70 F#5=0.5',
+    'G5 . . . A5^1 . Bb5 . C6=2%120 . . . . . . .');
+  // The return: the A phrase with new shapes on its notes and two new driving bars.
   const LEAD_R1 = bars(
-    'A4 . C5 A5@shimmer . . . . . G5 . E5 . . C5,C#5 D5',
-    '. . . E5 . F5 . . - . . . . . . A4',
-    'Bb4 . D5 Bb5 . . . . C6,Bb5 A5 . F5 . . D5,D#5 E5',
-    '. . . D5 . Bb4 . G4 . . A4 . Bb4 . B4 .');
+    'C5@bloom . . . A5:glass . . . - . . . . . G5%70 ~F#5',
+    'F5=1%115 . . . E5* . . . - . . . . . C5 C#5^1',
+    'D5 . . . Bb5_2 . . . . - . . . . A5%75 Ab5',
+    'G5 . E5 . Bb5^1 . . D6%130 . . C6=1 . Bb5 . G5%75 G#5');
   const LEAD_R2 = bars(
-    'C5 . E5 C6 . . . . A5 . G5 . Eb5 . . D5',
-    '. . F5 A5 . . C6,Bb5 A5 G5 . . F5 . Db5 . .',
-    'C5 . . E5 . G5 . . F#5 . A5 . C6 . D6 .',
-    'Bb5 . A5 G5 . F5 . . E5 . Db5,C5 . Bb4 . G4 G#4');
+    'A5^1=2 . . . C5:glass . . . - . . . . . Eb5 ~E5',
+    'F5 . . . A5* . . . - . . . . . F5%70 Db5^1',
+    'C5=1%110 . . . E5@bloom . . . - . . . . . F#5%75 A5=0.5',
+    'Bb5%130 G5 . D5_1 . . A5 . . G5 . E5%80 . C5 Bb4 B4=0.5');
 
-  // The counter-line answers in the lead's gaps, and under the climbs it
-  // holds the guide tones (the third or the seventh of each chord), which
-  // fall by half steps: E, E-flat, D, D-flat, C, B-flat.
+  // The counter-line answers in the lead's gaps, sparingly (two notes, so
+  // that the gap still reads as a gap), takes the pickups in B, and under
+  // the climbs it holds the guide tones (the third or the seventh of each
+  // chord), which fall by half steps: E, E-flat, D, D-flat, C, B-flat.
   const REST_BAR = '- . . . . . . . . . . . . . . .';
   const GUIDE_TONES = bars(
     'E4 . . . . . . . Eb4 . . . . . . .',
@@ -230,29 +254,29 @@
     'Bb3 . . . . . . . Bb3 . . . . . . -');
   const COUNTER_A1 = bars(
     REST_BAR,
-    '. . . . . . . . . A4 . C5 . E5 . -',
+    '. . . . . . . . . A4 . C5 . - . .',
     REST_BAR,
-    '. . . . . . . . . . . . E5 . D5 -');
+    REST_BAR);
+  const COUNTER_A2 = bars(
+    REST_BAR,
+    '. . . . . . . . . . Db5 . - . . .',
+    REST_BAR,
+    REST_BAR);
   const COUNTER_A3 = bars(
     REST_BAR,
-    '. . . . . . . . . D5 . F5 . A5,G5 E5 -',
+    '. . . . . . . . . D5 . F5 - . . .',
     REST_BAR,
-    REST_BAR);
+    '. . . . . . . . . . . C5 . D5 E5 F5');
   const COUNTER_B1 = bars(
-    'F4 . . . . . . . . . . . - . . .',
-    '. . . . . . . . . . . . G4 Bb4 Db5 F5',
-    'E5 . . - . . . . . . . . . . . .',
-    '. . . . . . . . . . . . F#4 A4 C5 Eb5');
-  const COUNTER_B2 = bars(
-    'D5 . - . . . . . . . . . . . . .',
-    '. . . . . . . . . . . . G4 A4 Bb4 B4',
-    'C5 . . . . . . . . . . . - . . .',
-    REST_BAR);
+    '- . . . . . . . . . . . . . A5=1 Ab5=1',
+    '- . . . . . . . . . . . . . D5=1 C#5=1',
+    '- . . . . . . . . . . . . . G5=1 G#5=1',
+    '- . . . . . . . A5 . F#5 . D5 . Eb5 F#5=1');
   const COUNTER_R1 = bars(
     REST_BAR,
-    '. . . . . . . . F5 . E5 . D5 . C5 -',
+    '. . . . . . . . . F5 . E5 - . . .',
     REST_BAR,
-    '. . . . . . . . . . . . Bb4 . A4 G4');
+    REST_BAR);
 
   // The bass. In A it bounces: the root, an octave pop on the swung
   // sixteenth, the fifth or third late in beat 2, and a chromatic approach
@@ -309,7 +333,7 @@
     trim: 0.9,
     tables: TABLES,
     instruments: {
-      lead: { wave: 'pulse25', volume: 0.85, attack: 0.004, decay: 0.25, sustain: 0.65, release: 0.07, glide: 0.035, vibrato: [0.14, 5.2], vibratoDelay: 0.28 },
+      ...LEAD_VOICES,
       counter: { wave: 'pulse50', volume: 0.6, attack: 0.012, decay: 0.2, sustain: 0.55, release: 0.08, vibrato: [0.1, 5], vibratoDelay: 0.3 },
       ...KEYS_VOICES,
       ...BASS,
@@ -338,13 +362,13 @@
       // A, bars 5-8: Fmaj7 F7 | Bbmaj7 Bbm6 | Am7 D7 | Gm7 C7.
       a2: {
         lead: LEAD_A2,
-        counter: bars(REST_BAR, REST_BAR, REST_BAR, REST_BAR),
+        counter: COUNTER_A2,
         keys: compA(5, 8),
         bass: bassA2(TURN_TO_A),
         drums: bars(GROOVE_1, GROOVE_2, GROOVE_1, GROOVE_2),
         conga: bars(CONGA_1, CONGA_2, CONGA_1, CONGA_2),
       },
-      // A', bars 1-4: the lead develops the hook; the counter-line answers higher.
+      // A', bars 1-4: the cell moves; the counter-line answers higher and joins the drive of bar 4.
       a3: {
         lead: LEAD_A3,
         counter: COUNTER_A3,
@@ -362,7 +386,7 @@
         drums: bars(GROOVE_1, GROOVE_2, GROOVE_1, GROOVE_2),
         conga: bars(CONGA_1, CONGA_2, CONGA_1, CONGA_2),
       },
-      // B, bars 1-4: Bbmaj7 | Eb9 | Am7 | D7. Broken chords, a walking bass, a brush backbeat.
+      // B, bars 1-4: Bbmaj7 | Eb9 | Am7 | D7. Broken chords, a walking bass, a brush backbeat; the counter-line takes the pickups.
       b1: {
         lead: LEAD_B1,
         counter: COUNTER_B1,
@@ -376,7 +400,7 @@
       // B, bars 5-8: Gm9 | C9 | Dbmaj7 | C7sus4 C7.
       b2: {
         lead: LEAD_B2,
-        counter: COUNTER_B2,
+        counter: bars(REST_BAR, REST_BAR, REST_BAR, REST_BAR),
         keys: bars(
           broken(['G3', 'Bb3', 'D4', 'F4']), broken(['C4', 'E4', 'G4', 'Bb4']),
           'Db4:roll+maj7 . . . . . . . . . . . . . . .',
@@ -425,28 +449,28 @@
 
   // ------------------------------------------------------------- lobby song
 
-  // The ready screen: the A part at 92 beats a minute, on a soft vibraphone
-  // voice with an echo a dotted eighth later. The bass plays two notes a bar
-  // and walks into each chord; the drums are a shaker and a rim on beat 4.
-  // The second eight bars give the hook its turn and the bass its pops.
-  // 16 bars, 42 s.
+  // The ready screen: the A part at 92 beats a minute, the cell on the
+  // lead's voices with an echo a dotted eighth later. Its fourth bars do not
+  // drive; they lean back. The bass plays two notes a bar and walks into each
+  // chord; the drums are a shaker and a rim on beat 4. The second eight bars
+  // move the cell as A' does, and give the bass its pops. 16 bars, 42 s.
   const LOBBY_LEAD = bars(
-    'A4 . C5 A5 . . . . . . . . G5 . E5 .',
-    'D5 . . . . . . . - . . . . . . .',
-    'Bb4 . D5 Bb5 . . . . . . . . A5 . F5 .',
-    'E5 . . . . . . . - . . . . . . G#4',
-    'A4 . C5 A5 . . . . G5 . . . Eb5 . . D5',
-    '. . . . . . . . G5 . . F5 . Db5 . .',
-    'C5 . . . E5 . . . F#5 . . . A5 . . .',
-    'G5 . . . . . F5 . E5 . . . - . . G#4',
-    'A4 . C5 A5 . . . . C6,Bb5 A5 . . G5 . E5 .',
-    'D5 . . . E5 . F5 . - . . . . . . .',
-    'Bb4 . D5 F5 . . . . . A5 . . F5 . D5,D#5 E5',
-    '. . . . . . . . - . . . . . . G#4',
-    'A4 . C5 A5 . . . . G5 . . . Eb5 . . D5',
-    '. . . . . . . . G5 . . F5 . Db5 . .',
-    'C5 . . E5 . G5 . . F#5 . A5 . C6 . . .',
-    'Bb5 . . . A5 . . . G5 . . . E5 . . G#4');
+    'C5 . . . A5* . . . . - . . . . G5 F#5',
+    'F5=2 . . . E5:glass . . . . - . . . . C5 ~C#5',
+    'D5 . . . Bb5* . . . . - . . . . A5 G#5',
+    'G5 . . E5 . . C5_2 . . . . . - . G5 G#5',
+    'A5=2 . . . C5@bloom . . . . - . . . . Eb5 E5',
+    'F5 . . . A5:glass . . . . - . . . . F5 Db5',
+    'C5@bloom . . . E5=2 . . . . . . . . . F#5 A5',
+    'Bb5 . . G5 . . E5 . . . . . - . C5 B4',
+    'E5 . . . C6_2 . . . . - . . . . B5 Bb5',
+    'A5:glass . . . F5=2 . . . . . . . . . C5 C#5',
+    'D5=2 . . . G5* . . . . - . . . . A5 ~Bb5',
+    'C6 . . Bb5 . . G5 . . . E5 . - . G5 G#5',
+    'A5@bloom . . . C5=2 . . . . . . . . . Eb5 ~E5',
+    'F5 . . . D6_2 . . . . - . . . . F5 Db5',
+    'C5=2 . . . G5:glass . . . . - . . . . E5 Eb5',
+    'D5 . . F5 . . A5 . . . G5 . E5 . Bb4 B4');
   const LOBBY_BASS_1 = bars(
     'F2 . . . . . . . C3 . . . . . E3 Eb3',
     'D3 . . . . . . . A2 . . . . . . F#2',
@@ -471,10 +495,10 @@
   const lobby = {
     tempo: 92,
     swing: 0.18,
-    trim: 2.3,
+    trim: 2,
     tables: TABLES,
     instruments: {
-      lead: { wave: 'pulse50', attack: 0.01, decay: 0.4, sustain: 0.5, release: 0.12, glide: 0.04, vibrato: [0.18, 4.5], vibratoDelay: 0.3 },
+      ...LEAD_VOICES,
       echo: { wave: 'pulse12', volume: 0.32, attack: 0.01, decay: 0.4, sustain: 0.4, release: 0.12 },
       ...KEYS_VOICES,
       ...BASS,
@@ -502,18 +526,18 @@
 
   // ------------------------------------------------------------- jingles
 
-  // The match starts: one bar at the tempo of the main song, the turnaround
-  // of the A part over C7 with a rim run. Its last note, G#4, leads into the
-  // A4 that starts the hook on the first beat of the main song, which the
-  // game starts on the end of this bar with the first serve (game.js counts
-  // the beats of this song).
+  // The match starts: one bar at the tempo of the main song, the driving
+  // fourth bar of the A part over C7 with a rim run. Its pickups, C5 and B4,
+  // lead into the C5 that starts the cell on the first beat of the main
+  // song, which the game starts on the end of this bar with the first serve
+  // (game.js counts the beats of this song).
   const kickoff = {
     tempo: 108,
     swing: 0.18,
     trim: 0,
     tables: TABLES,
     instruments: {
-      lead: { wave: 'pulse25', attack: 0.004, decay: 0.25, sustain: 0.65, release: 0.07, glide: 0.035 },
+      ...LEAD_VOICES,
       ...KEYS_VOICES,
       ...BASS,
       ...DRUMS,
@@ -526,7 +550,7 @@
     },
     patterns: {
       go: {
-        lead: 'C6 . Bb5 . G5 . E5 . Db5,C5 . Bb4 . G4 . G#4 .',
+        lead: 'C6%130 . . Bb5 . . G5 . E5 . G5 F5 E5 Db5 C5 B4',
         keys: comp(COMP_EVEN, 'C4+sus4', 'C4+7'),
         bass: 'C3 . . C4:pop . . G2 . Bb2 . . E3 . G2 . F#2',
         drums: FILL,
@@ -536,15 +560,16 @@
     loop: null,
   };
 
-  // A match is won: the hook in full, a climb over Bbmaj7 and C9, and a held
-  // A5 with a shimmer over F major six-nine. 3 bars, 6.7 s.
+  // A match is won: the cell once (C5 up to a sung A5, pickups into C6),
+  // a driving bar that tumbles down over Bbmaj7 and C9, and a held A5 with a
+  // shimmer over F major six. 3 bars, 6.7 s.
   const victory = {
     tempo: 108,
     swing: 0.18,
-    trim: 0.3,
+    trim: 0.7,
     tables: TABLES,
     instruments: {
-      lead: { wave: 'pulse25', volume: 0.8, attack: 0.004, decay: 0.3, sustain: 0.7, release: 0.3, glide: 0.035, vibrato: [0.16, 5.5], vibratoDelay: 0.25 },
+      ...LEAD_VOICES,
       ...KEYS_VOICES,
       ...BASS,
       ...DRUMS,
@@ -558,8 +583,8 @@
     patterns: {
       fanfare: {
         lead: bars(
-          'A4 . C5 A5 . . . . . G5 . E5 . . C5,C#5 D5',
-          'F5 . D5 F5 A5 . . C6 . Bb5 . A5 G5 . E5,F5 G5',
+          'C5%120=2 . . . A5^2* . . . - . . . . . Bb5 B5',
+          'C6%130 . . A5 . . F5 . E5 . G5 . Bb5 . G5 G#5',
           'A5@shimmer . . . . . . . . . . . . . . -'),
         keys: bars(comp(COMP_EVEN, 'F3+maj7'), comp(COMP_PUSH, 'Bb3+maj7', 'C4+9'), 'F3:roll+6 . . . . . . . . . . . . . . -'),
         bass: bars(
@@ -573,17 +598,18 @@
     loop: null,
   };
 
-  // The robot won against a person: the hook's floating note falls slowly
-  // over the borrowed B-flat minor and settles on F major seven, low. Sad,
-  // not harsh: the plagal "minor four" sigh of a lounge ballad. 2 bars at
-  // 84 beats a minute, 5.7 s.
+  // The robot won against a person: the cell slowed down and falling. A
+  // leap that falls off over B-flat major seven, pickups that enclose C over
+  // the borrowed B-flat minor, and a low A4 over F major seven that sings.
+  // Sad, not harsh: the plagal "minor four" sigh of a lounge ballad. 2 bars
+  // at 84 beats a minute, 5.7 s.
   const defeat = {
     tempo: 84,
     swing: 0.18,
-    trim: 2.2,
+    trim: 1.6,
     tables: TABLES,
     instruments: {
-      lead: { wave: 'pulse50', attack: 0.01, decay: 0.4, sustain: 0.55, release: 0.3, glide: 0.06, vibrato: [0.2, 4.5], vibratoDelay: 0.25 },
+      ...LEAD_VOICES,
       ...KEYS_VOICES,
       ...BASS,
       ...DRUMS,
@@ -596,7 +622,7 @@
     },
     patterns: {
       fall: {
-        lead: bars('A5 . . . . . G5 . F5 . . . Db5 . . C5', '. . . . A4 . . . . . . . . . . -'),
+        lead: bars('D5 . . . A5_2 . . . - . . . . . Db5 B4', 'C5=2 . . . A4* . . . . . . . . . . -'),
         keys: bars('Bb3:roll+maj7 . . . . . . . Bb3:roll+m6 . . . . . . .', 'F3:roll+maj7 . . . . . . . . . . . . . . -'),
         bass: bars('Bb2 . . . . . . . Bb2 . . . Db3 . . .', 'F2 . . . . . . . . . . . . . . -'),
         drums: bars('k%70 . h%40 . . . h%40 . k%50 . h%40 . r%50 . h%30 .', 'k%60 . . . . . . . . . . . . . . .'),

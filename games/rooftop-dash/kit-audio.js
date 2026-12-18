@@ -183,8 +183,13 @@
   const TICK = 1 / 180;
   const TABLE_TICKS = 3;        // Ticks of one table step by default: about 17 ms, a frame of a game console.
   const STEPPED_LIMIT = 12000;  // Hz: a synth wave plays stepped (gritty) while 32 times its pitch is below this; above, smooth.
-  const BEND_TIME = 0.05;       // s: a bend into a note (`^`) takes this long, unless the instrument has a glide.
-  const FALL_TIME = 0.08;       // s: a fall at the end of a note (`_`) takes this long.
+  // A bend into a note (`^`) and a fall off a note (`_`) are curves, as a
+  // player's are. A straight, fast pitch move at full level is heard as a
+  // second note, not as an inflection of the first.
+  const BEND_TIME = 0.09;       // s: a bend in takes this long, or the instrument's glide when that is longer. It moves fast at first and settles.
+  const FALL_LEAD = 0.03;       // s: a fall starts this long before the end of the note's gate...
+  const FALL_RELEASE = 0.18;    // s: ...and goes on through a release of at least this long, so the note fades as it falls and never rests on the low pitch.
+  const CURVE_POINTS = 6;       // A curved pitch move is this many straight pieces.
   const NOTE_VIBRATO = [0.25, 6];   // A note marked `*` gets this vibrato when its instrument has none.
   const SYNTH_SAMPLES = 32;     // Samples in one frame of a synth wave, as the Game Boy's wave channel.
 
@@ -1189,6 +1194,21 @@
   }
 
   /**
+   * Return a curved pitch move from `from` to `to` cents between two times,
+   * as a list of [time, cents]. 'settle' moves fast at first and then slows
+   * (a bend into a note); 'drop' starts slow and then speeds up (a fall).
+   */
+  function curvedPiece(t0, t1, from, to, shape) {
+    const list = [];
+    for (let k = 0; k <= CURVE_POINTS; k++) {
+      const part = k / CURVE_POINTS;
+      const done = shape === 'settle' ? 1 - (1 - part) ** 3 : part ** 2;
+      list.push([t0 + (t1 - t0) * part, from + (to - from) * done]);
+    }
+    return list;
+  }
+
+  /**
    * Return the plan of one note's pitch, width, wave and pan:
    * - steps: [time, ratio, false] jumps of the frequency from the arpeggio
    *   (or the note's chord) and the table's transpose and pitch columns;
@@ -1231,7 +1251,7 @@
     const pieces = [];
     const slide = note.slide === null || note.slide === undefined ? part.slide : note.slide;
     if (slide) pieces.push([[t, 0], [t + Math.min(note.slideTime || part.slideTime || gate, end - t), slide * 100]]);
-    if (note.bend) pieces.push([[t, -note.bend * 100], [t + Math.min(part.glide || BEND_TIME, gate), 0]]);
+    if (note.bend) pieces.push(curvedPiece(t, t + Math.min(Math.max(part.glide, BEND_TIME), gate), -note.bend * 100, 0, 'settle'));
     if (note.steps && note.steps.length) {
       const list = [[t, 0]];
       let value = 0;
@@ -1243,7 +1263,7 @@
       }
       pieces.push(list);
     }
-    if (note.fall) pieces.push([[Math.max(t, t + gate - FALL_TIME), 0], [t + gate, -note.fall * 100]]);
+    if (note.fall) pieces.push(curvedPiece(Math.max(t, t + gate - FALL_LEAD), end, 0, -note.fall * 100, 'drop'));
     const breaks = [...new Set([t, ...pieces.flat().map(([time]) => time)])].filter((time) => time >= t && time <= end).sort((a, b) => a - b);
     const valueOf = (list, time) => {
       if (time <= list[0][0]) return list[0][1];
@@ -1351,7 +1371,9 @@
       const kill = expression.kill || (table && table.kill);
       const length = kill ? Math.min(gate, kill * TICK) : gate;
       const peak = Math.min(1, part.volume * expression.volume);
-      const { points, end } = volumePoints(t, length, part, peak, table);
+      // A note that falls fades while it falls.
+      const shaped = expression.fall && part.release < FALL_RELEASE ? { ...part, release: FALL_RELEASE } : part;
+      const { points, end } = volumePoints(t, length, shaped, peak, table);
       const plan = pitchPlan(t, length, end, cents, part, expression, scale);
       const vibrato = part.vibrato || (expression.vibrato ? NOTE_VIBRATO : null);
       // A table with a pan column moves this note between the speakers: one panner more for the note.

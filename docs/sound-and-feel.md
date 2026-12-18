@@ -352,8 +352,8 @@ After the note or the instrument, marks change one note:
 | `%n` | Volume in percent of the instrument's (0 to 200): an accent or a ghost note. | `A3%40` |
 | `=n` | Length in rows (staccato, or longer than the next step). | `C5=0.5` |
 | `=nt` | Kill: the note stops after n ticks (5.6 ms each). | `A2=12t` |
-| `^n` | Bend into the note from n semitones below (negative: above). | `D5^2` |
-| `_n` | Fall n semitones at the end of the note. | `G5_5` |
+| `^n` | Bend into the note from n semitones below (negative: above). The pitch moves fast at first and settles in about 90 ms. | `D5^2` |
+| `_n` | Fall n semitones off the end of the note. The fall starts slow, speeds up, and goes on while the note fades (a release of 180 ms or more), so the note never rests on the low pitch. | `G5_5` |
 | `*` | Vibrato on this note. | `E5*` |
 
 Chords: `maj`, `min`, `dim`, `aug`, `sus2`, `sus4`, `5`, `oct`, `6`, `m6`,
