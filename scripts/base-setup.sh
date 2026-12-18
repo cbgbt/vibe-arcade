@@ -3,7 +3,7 @@
 #
 # It installs the packages the kiosk needs and replaces the first-boot wizard
 # with fixed settings: user `pi` logs in to the desktop automatically, has no
-# password, and SSH accepts keys only.
+# password, and no SSH server runs.
 set -euxo pipefail
 export DEBIAN_FRONTEND=noninteractive
 
@@ -33,7 +33,10 @@ userdel -r rpi-first-boot-wizard 2>/dev/null || true
 systemctl disable userconfig.service
 systemctl mask userconfig.service
 touch /etc/cloud/cloud-init.disabled
-systemctl enable ssh.service
+# No SSH server: the kiosk is on shared networks, and an admin uses a
+# keyboard at the cabinet. (The stock image has it off; this makes sure.)
+systemctl disable ssh.service
+systemctl mask ssh.service
 # The text console that logs in as pi is the second one (Ctrl+Alt+F2), for an
 # admin with a keyboard when the desktop does not start. The first console
 # has no login: the boot splash is on it, and a login there shows text for a

@@ -2,7 +2,7 @@
 # apply-site.sh ROOT: write the site settings into a mounted kiosk image.
 #
 # The settings are in config/site.env (or the file in $SITE_ENV): the name of
-# the Pi, Wi-Fi, SSH keys, timezone, keyboard, and the HDMI port of the screen. flash.sh calls this for the
+# the Pi, Wi-Fi, timezone, keyboard, and the HDMI port of the screen. flash.sh calls this for the
 # card, and vm.sh for the test machine.
 set -euo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
@@ -12,7 +12,7 @@ SITE_ENV="${SITE_ENV:-$REPO/config/site.env}"
 # shellcheck disable=SC1090
 . "$SITE_ENV"
 : "${ARCADE_HOSTNAME:=gamepi}" "${WIFI_SSID:=}" "${WIFI_PASSWORD:=}" "${WIFI_COUNTRY:=US}"
-: "${SSH_PUBLIC_KEYS:=}" "${TIMEZONE:=UTC}" "${KEYBOARD_LAYOUT:=us}"
+: "${TIMEZONE:=UTC}" "${KEYBOARD_LAYOUT:=us}"
 : "${HDMI_OUTPUT:=}" "${HDMI_MODE:=1920x1080@60}"
 
 echo "$ARCADE_HOSTNAME" | sudo tee "$ROOT/etc/hostname" >/dev/null
@@ -71,10 +71,4 @@ if [ -n "$WIFI_SSID" ]; then
     sudo chmod 600 "$CONNECTION"
 fi
 
-sudo install -d -m 700 -o 1000 -g 1000 "$ROOT/home/pi/.ssh"
-# shellcheck disable=SC2086
-cat $SSH_PUBLIC_KEYS 2>/dev/null | sudo tee "$ROOT/home/pi/.ssh/authorized_keys" >/dev/null
-sudo chown 1000:1000 "$ROOT/home/pi/.ssh/authorized_keys"
-sudo chmod 600 "$ROOT/home/pi/.ssh/authorized_keys"
-
-echo "site: $ARCADE_HOSTNAME, wifi '${WIFI_SSID:-none}' ($WIFI_COUNTRY), $(sudo grep -c . "$ROOT/home/pi/.ssh/authorized_keys") ssh key(s), $TIMEZONE, keyboard $KEYBOARD_LAYOUT, screen ${HDMI_OUTPUT:-found by the Pi}${HDMI_OUTPUT:+ $HDMI_MODE}"
+echo "site: $ARCADE_HOSTNAME, wifi '${WIFI_SSID:-none}' ($WIFI_COUNTRY), $TIMEZONE, keyboard $KEYBOARD_LAYOUT, screen ${HDMI_OUTPUT:-found by the Pi}${HDMI_OUTPUT:+ $HDMI_MODE}"

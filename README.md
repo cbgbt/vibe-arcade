@@ -13,8 +13,8 @@ is a setting in `config/site.env`, not the name of the product.
 - **The card is built, not set up by hand.** One command makes the image and
   one command writes the card, so a card that fails is replaced in minutes.
 - **The kiosk works with no network.** All software is in the image. With a
-  network, the Pi also gets new games from the repository, and an admin can
-  use SSH.
+  network, the Pi also gets new games from the repository. The Pi has no
+  SSH server: an admin uses a keyboard at the cabinet.
 - **A USB port is a player.** The player number of a control panel comes
   from the USB port it is in, and that map is one file in this repo. It does
   not depend on which panel a person presses first.
@@ -24,8 +24,8 @@ is a setting in `config/site.env`, not the name of the product.
   loudness, and a meter fails a sound that is outside it.
 - **A game is a folder.** A folder with an `index.html` is a game. There is
   no shared list to edit.
-- **Secrets stay out of git and out of the image.** The Wi-Fi password and
-  SSH keys are in `config/site.env` and go on the card when it is written.
+- **Secrets stay out of git and out of the image.** The Wi-Fi password is
+  in `config/site.env` and goes on the card when it is written.
 
 ## Use
 
@@ -46,10 +46,8 @@ need Playwright with Chromium; each tool says what to set when it is absent.
 | `just render-audio` | Writes the songs of each game (and with `--effects`, each effect) to WAV files in `out/audio/`, through the real mixer, to listen to them. |
 | `just smoke` | Opens each game in Chromium and Firefox, joins by keyboard, and checks that the round starts with no error. It needs Playwright with both browsers, so `just check` does not run it. |
 | `just card-games /dev/sdX` | Puts `games/` on a kiosk card that is in this computer. No new flash. |
-| `just push-games gamepi.local` | Puts `games/` on a Pi that is on the network, through SSH. |
 | `just dev` | Runs the menu and the games on this computer at <http://localhost:8080/>. |
 | `just vm-prepare`, `just vm-start` | Starts the image in QEMU. See "Test in a VM". |
-| `just players gamepi.local` | Copies the player order from the Pi into `config/players.json`. |
 
 Before the first `just flash`, copy `config/site.env.example` to
 `config/site.env` and fill it in.
@@ -80,7 +78,7 @@ game sounds and feels, with the target levels and the kit's API.
 `games/.make/` has the tools that drew the covers and recorded the video
 demo; they read `panel.js` from its place in this repo.
 
-There are five procedures to put games on the Pi. Each one makes the games
+There are four procedures to put games on the Pi. Each one makes the games
 on the Pi the same as `games/`, so a game that is not in `games/` is removed.
 
 1. **Push to the repository.** This is the usual procedure. A Pi with a
@@ -94,9 +92,7 @@ on the Pi the same as `games/`, so a game that is not in `games/` is removed.
    the games stay as they are.
 3. **The card, in this computer.** Run `just card-games /dev/sdX`. It changes
    only the games, in seconds.
-4. **By SSH.** Run `just push-games gamepi.local`. This computer must
-   be able to get to the Pi through SSH; a guest network can prevent that.
-5. **New card.** Run `just flash /dev/sdX`.
+4. **New card.** Run `just flash /dev/sdX`.
 
 What a game gets from the kiosk:
 
@@ -200,8 +196,11 @@ To measure and save it one time:
 2. Select **Set player order**. Each player presses the main button in turn.
    The Pi saves the map in `/var/lib/arcade/players.json` and uses it
    immediately.
-3. On this computer, run `just players gamepi.local` and commit
-   `config/players.json`. Each new card then has the map.
+3. Open the kiosk settings again. The lines **Player 1** and **Player 2**
+   show the USB port of each panel. Write those two port names into
+   `config/players.json` in this repo, as in the example above, and commit.
+   Each new card then has the map. Until then, the Pi keeps the map that you
+   set in step 2, but a new flash loses it.
 
 The **Gamepad Test** game shows what each player's panel sends, on a map of
 the panel. It also has a sound check: one effect of each loudness class, a
@@ -225,8 +224,8 @@ Button names: `bottom` `right` `left` `top` `l1` `r1` `l2` `r2` `select`
 
 ## Admin
 
-- **SSH:** `ssh pi@gamepi.local`. Keys only. User `pi` has no password and
-  uses `sudo` without one.
+- **No remote login.** The Pi has no SSH server. For admin work, connect a
+  keyboard. User `pi` has no password and uses `sudo` without one.
 - **Kiosk settings:** on the menu, hold the two buttons above the stick and
   pull the stick down for 3 seconds (or press F1 on a keyboard). It shows
   the address, and the USB id and port of each panel, and can restart or

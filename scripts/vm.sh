@@ -23,9 +23,17 @@ prepare() {
     echo 'MODULES=most' | sudo tee "$ROOT/etc/initramfs-tools/conf.d/vm.conf" >/dev/null
     in_chroot /bin/sh -c 'export DEBIAN_FRONTEND=noninteractive; apt-get update -q && apt-get install -y -q --no-install-recommends linux-image-arm64'
     sudo sh -c "cp $ROOT/boot/vmlinuz-*-arm64 '$VM/vmlinuz'; cp $ROOT/boot/initrd.img-*-arm64 '$VM/initrd'; chown $(id -u) '$VM/vmlinuz' '$VM/initrd'"
-    # Test settings: no Wi-Fi, this user's SSH key, Chromium with a debug port.
-    printf 'ARCADE_HOSTNAME=gamepi-vm\nSSH_PUBLIC_KEYS="%s"\nTIMEZONE=UTC\n' "$(ls "$HOME"/.ssh/*.pub | head -1)" > "$VM/site.env"
+    # Test settings: no Wi-Fi, Chromium with a debug port.
+    printf 'ARCADE_HOSTNAME=gamepi-vm\nTIMEZONE=UTC\n' > "$VM/site.env"
     SITE_ENV="$VM/site.env" "$REPO/scripts/apply-site.sh" "$ROOT"
+    # Only the test machine has an SSH server, with this user's key, so that
+    # a test can run commands in it. The kiosk card has none.
+    sudo install -d -m 700 -o 1000 -g 1000 "$ROOT/home/pi/.ssh"
+    cat "$(ls "$HOME"/.ssh/*.pub | head -1)" | sudo tee "$ROOT/home/pi/.ssh/authorized_keys" >/dev/null
+    sudo chown 1000:1000 "$ROOT/home/pi/.ssh/authorized_keys"
+    sudo chmod 600 "$ROOT/home/pi/.ssh/authorized_keys"
+    sudo systemctl --quiet --root="$ROOT" unmask ssh.service
+    sudo systemctl --quiet --root="$ROOT" enable ssh.service
     sudo install -d "$ROOT/etc/arcade" "$ROOT/opt/arcade-test"
     echo 'ARCADE_CHROMIUM_FLAGS="--remote-debugging-port=9222 --remote-allow-origins=*"' | sudo tee "$ROOT/etc/arcade/kiosk.env" >/dev/null
     sudo install -m 755 "$REPO/scripts/vm-fake-pads.py" "$ROOT/opt/arcade-test/fake-pads"

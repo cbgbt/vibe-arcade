@@ -20,10 +20,6 @@ usb folder:
 card-games device:
     scripts/card-games.sh {{device}}
 
-# Put the games on a Pi that is on the network, for example: just push-games gamepi.local
-push-games host:
-    scripts/push-games.sh {{host}}
-
 # Examine each game in games/ against docs/game-standard.md, and test the game kit.
 check:
     scripts/check-games.py
@@ -56,11 +52,6 @@ smoke *args:
 # Run the selector and the games on this computer at http://localhost:8080/
 dev:
     ARCADE_ROOT=rootfs/opt/arcade ARCADE_CONFIG=config ARCADE_GAMES=games ARCADE_RUN=out/run ARCADE_STATE=out/state python3 rootfs/opt/arcade/bin/arcade-server
-
-# Copy the player order that was set on the Pi into this repo, for example: just players gamepi.local
-players host:
-    ssh pi@{{host}} 'cat /var/lib/arcade/players.json' > config/players.json
-    @cat config/players.json
 
 # Make the test machine from the built image.
 vm-prepare: build
