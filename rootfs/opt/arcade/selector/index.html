@@ -37,7 +37,7 @@
 
     <footer id="hints">
       <span class="ui-hint"><arcade-panel stick="lr"></arcade-panel> Choose</span>
-      <span class="ui-hint"><arcade-panel buttons="0"></arcade-panel> Play</span>
+      <span id="hint-play" class="ui-hint"><arcade-panel buttons="0"></arcade-panel> Play</span>
       <span class="ui-hint"><arcade-panel buttons="4 5"></arcade-panel> Jump 5</span>
       <span class="ui-hint"><arcade-panel buttons="8 9"></arcade-panel> Hold in a game to come back</span>
       <span id="count" class="ui-label"></span>
@@ -54,7 +54,7 @@
   <div id="flash" aria-hidden="true"></div>
 
   <div id="banners">
-    <div id="hint" class="ui-banner ui-hint" hidden>Hold <arcade-panel buttons="8 9"></arcade-panel> to go back to the menu</div>
+    <div id="hint" class="ui-banner is-small ui-hint" hidden><arcade-panel buttons="8 9"></arcade-panel> Hold: menu</div>
     <div id="hold" class="ui-banner ui-hint" hidden><arcade-panel id="hold-map" buttons="8 9"></arcade-panel><span id="hold-label">Keep holding to go back</span><i id="hold-bar"></i></div>
     <div id="toast" class="ui-banner" hidden></div>
   </div>

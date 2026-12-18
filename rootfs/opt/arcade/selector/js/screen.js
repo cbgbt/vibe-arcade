@@ -57,16 +57,20 @@ export function createScreen(root) {
   }
 
   return {
-    /** Show `game`: its cover now, and its demo after the dwell time. */
+    /**
+     * Show `game`: its cover now, and its demo after the dwell time. A blocked
+     * game shows its cover in gray and never its demo: its page does not load.
+     */
     show(game) {
       stopDemo();
       root.style.setProperty('--accent', accentOf(game));
+      root.classList.toggle('is-blocked', Boolean(game.blocked));
       cover.replaceChildren(coverElement(game));
       // Start the "channel change" static again.
       noise.classList.remove('is-on');
       void noise.offsetWidth;
       noise.classList.add('is-on');
-      if (game.demo) timer = setTimeout(() => startDemo(game.demo), DWELL_MS);
+      if (game.demo && !game.blocked) timer = setTimeout(() => startDemo(game.demo), DWELL_MS);
     },
     /** Show nothing and stop the demo. */
     clear() {

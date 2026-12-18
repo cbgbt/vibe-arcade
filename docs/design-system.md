@@ -99,7 +99,8 @@ is the distance from the screen edge to content. Corners are small:
 | `arcade-panel.is-pressing` | The map moves down and up: the button the player presses next. |
 | `ui-panel` | A box for content above the page. |
 | `ui-button` | One choice in a list. `is-focus` is the choice that the main button selects. `is-danger` for an action that stops the Pi. |
-| `ui-banner` | A short message. On the menu it is at the top; in a game it is at the bottom, because games put their title and scores at the top. |
+| `ui-banner` | A short message. On the menu it is at the top center. `is-small` is the form in a game: a small chip in the top-left corner, the one place that no game's ready screen uses. |
+| `ui-notice` | A boxed message in place of an action that is not possible, for example a game that needs a newer kiosk. `is-no` moves it one time when the player tries. |
 | `ui-blink` | Text that goes on and off. |
 | `ui-crt` | The lines and dark corners of a picture tube, above the page. |
 

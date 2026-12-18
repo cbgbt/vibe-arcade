@@ -1,4 +1,5 @@
-// banners.js: short messages at the bottom of the screen.
+// banners.js: short messages. On the menu they are at the top center; in a
+// game they are small and in the top-left corner (menu.css, "banners").
 
 const timers = {};
 

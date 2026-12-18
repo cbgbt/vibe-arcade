@@ -96,6 +96,8 @@ body.mode-wake { --star-hi: 0.85; --star-lo: 0.15; }
   display: flex; gap: 2.2rem; align-items: center; color: var(--c-dim); font-size: var(--t-sm); font-weight: 700;
   text-transform: uppercase; letter-spacing: 0.04em;
 }
+/* A hint that does nothing for the game with the focus. */
+#hints .ui-hint.is-off { opacity: 0.3; }
 #count { margin-left: auto; color: var(--c-text); font-size: var(--t-sm); }
 .is-empty #hints .ui-hint, .is-empty #feature, .is-empty #shelf { visibility: hidden; }
 
@@ -155,6 +157,8 @@ body.mode-wake { --star-hi: 0.85; --star-lo: 0.15; }
   background: rgb(0 0 0 / 70%); color: var(--c-danger); border-radius: var(--r-sm);
 }
 .is-live .screen-badge { display: block; }
+/* A blocked game: its cover is gray and dark. */
+.is-blocked .screen-cover .cover { filter: grayscale(1) brightness(0.6); }
 
 #info { min-width: 0; }
 #info > * { margin: 0; }
@@ -178,6 +182,7 @@ body.mode-wake { --star-hi: 0.85; --star-lo: 0.15; }
 .info-author { margin-top: 0.3rem !important; color: var(--c-dim); min-height: 1.3em; }
 .info-play { margin-top: 1.5rem !important; color: var(--accent); font-size: 1.15rem; }
 .info-play.ui-hint { display: flex; gap: 0.9em; }
+.info-blocked { margin-top: 1.2rem !important; }
 
 /* ------------------------------------------------------------ shelf of 3D boxes */
 
@@ -237,6 +242,23 @@ body.mode-wake { --star-hi: 0.85; --star-lo: 0.15; }
 @keyframes box-float {
   0%, 100% { transform: translateY(-0.2rem) rotateY(-11deg) rotateX(2deg); }
   50% { transform: translateY(-0.9rem) rotateY(11deg) rotateX(-1deg); }
+}
+
+/* A blocked game needs a newer kiosk: its box is gray and darker in each
+   position, also with the focus. Its accent is the dim text color (cover.js),
+   so its sides and its light have no color. */
+.box.is-blocked .cover { filter: grayscale(1); }
+.box.is-blocked .box-face::after { opacity: max(var(--shade, 0), 0.5); }
+.box.is-blocked.is-focus .box-light { opacity: 0.45; }
+/* "No": the box turns left and right one time, and ends where the float starts. */
+.box .box-body.is-refusing { animation: box-no 420ms var(--ease-out); }
+@keyframes box-no {
+  0% { transform: translateY(-0.5rem) rotateY(0deg); }
+  18% { transform: translateY(-0.5rem) rotateY(-24deg); }
+  40% { transform: translateY(-0.5rem) rotateY(22deg); }
+  62% { transform: translateY(-0.4rem) rotateY(-16deg); }
+  82% { transform: translateY(-0.3rem) rotateY(4deg); }
+  100% { transform: translateY(-0.2rem) rotateY(-11deg) rotateX(2deg); }
 }
 
 /* A made cover, for a game with no cover file. Sizes are parts of the cover's own size. */
@@ -321,8 +343,10 @@ body.mode-wake { --star-hi: 0.85; --star-lo: 0.15; }
 
 /* ------------------------------------------------------------ banners */
 
-/* On the menu, banners are at the top: the bottom of the screen has the shelf.
-   In a game they are at the bottom: games put their title and scores at the top. */
+/* On the menu, banners are at the top center: the bottom of the screen has
+   the shelf. In a game they are small and in the top-left corner: a game
+   puts its title at the top center and its join slots and start timer at the
+   bottom center, and keeps that corner free until the round starts. */
 
 #banners {
   position: fixed; left: 0; right: 0; top: 1.3rem; z-index: 40; pointer-events: none;
@@ -330,9 +354,7 @@ body.mode-wake { --star-hi: 0.85; --star-lo: 0.15; }
 }
 #banners .ui-banner { animation: banner-in var(--m-med) var(--ease-overshoot); }
 @keyframes banner-in { from { transform: translateY(-1.5rem); opacity: 0; } }
-.mode-game #banners { top: auto; bottom: 1.3rem; }
-.mode-game #banners .ui-banner { animation-name: banner-up; }
-@keyframes banner-up { from { transform: translateY(1.5rem); opacity: 0; } }
+.mode-game #banners { top: 1rem; left: 1rem; right: auto; align-items: flex-start; }
 #hold { position: relative; overflow: hidden; }
 #hold-bar {
   position: absolute; left: 0; right: 0; bottom: 0; height: 0.35rem;

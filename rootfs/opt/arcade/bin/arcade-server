@@ -22,6 +22,7 @@ GAMES = Path(os.environ.get("ARCADE_GAMES", ROOT / "games"))
 RUN = Path(os.environ.get("ARCADE_RUN", "/run/arcade"))
 STATE = Path(os.environ.get("ARCADE_STATE", "/var/lib/arcade"))
 RELEASE = Path(os.environ.get("ARCADE_RELEASE", "/etc/arcade-release"))
+CONFIG = Path(os.environ.get("ARCADE_CONFIG", ROOT / "config"))
 PORT = int(os.environ.get("ARCADE_PORT", "8080"))
 
 # Shortest time between two gamepad messages to one page (250 per second).
@@ -29,8 +30,7 @@ PAD_INTERVAL_S = 0.004
 
 try:
     from arcade_pads import Pads
-    PADS = Pads(ROOT / "config" / "players.json", STATE / "players.json",
-                ROOT / "config" / "pads.json")
+    PADS = Pads(CONFIG / "players.json", STATE / "players.json", CONFIG / "pads.json")
 except ImportError:
     # A development computer without python3-evdev: pages use the browser's gamepads.
     PADS = None
@@ -41,6 +41,14 @@ except ImportError:
 SHIM_TAG = b'<script src="/panel.js"></script><script src="/shim.js"></script>'
 
 
+def read_version(path):
+    """Return the kiosk version in `path`: a whole number, 1 when the file is absent or bad."""
+    try:
+        return max(1, int(Path(path).read_text().strip()))
+    except (OSError, ValueError):
+        return 1
+
+
 def read_json(path, default):
     """Return the JSON content of `path`, or `default` when it is absent or bad."""
     try:
@@ -48,6 +56,10 @@ def read_json(path, default):
     except (OSError, ValueError):
         return default
 
+
+# The version of this kiosk: what a game can rely on (docs/game-standard.md,
+# "Kiosk version"). A game that needs a higher version shows as blocked.
+KIOSK_VERSION = read_version(CONFIG / "kiosk-version")
 
 COVER_NAMES = ("cover.png", "cover.webp", "cover.jpg", "cover.svg")
 DEMO_NAMES = ("demo.webm", "demo.mp4")
@@ -69,6 +81,9 @@ def game_list():
             meta = {}
         path = f"/games/{folder.name}/"
         cover = meta.get("cover") or next((n for n in COVER_NAMES if (folder / n).is_file()), None)
+        requires = meta.get("requires", 1)
+        if not isinstance(requires, int) or isinstance(requires, bool) or requires < 1:
+            requires = 1
         games.append({
             "id": folder.name,
             "title": str(meta.get("title", folder.name)),
@@ -81,6 +96,8 @@ def game_list():
             "path": path,
             "cover": path + cover if cover and (folder / cover).is_file() else None,
             "demo": game_demo(folder, path, meta.get("demo")),
+            "requires": requires,
+            "blocked": requires > KIOSK_VERSION,
         })
     return games
 
@@ -114,10 +131,12 @@ def status():
         "hostname": socket.gethostname(),
         "addresses": addresses(),
         "release": RELEASE.read_text().strip() if RELEASE.is_file() else "dev",
+        "kiosk": KIOSK_VERSION,
         "pads": {"managed": PADS is not None,
                  "players": PADS.snapshot() if PADS else [],
                  "ports": PADS.config if PADS else {}},
-        "usbSync": read_json(RUN / "usb-sync.json", None),
+        # The last game update, from a USB drive or from the network.
+        "sync": read_json(RUN / "sync.json", None),
     }
 
 

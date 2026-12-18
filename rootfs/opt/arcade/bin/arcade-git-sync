@@ -1,0 +1,72 @@
+#!/bin/sh
+# arcade-git-sync: gets new games from the git repository of the kiosk.
+#
+# A timer starts this script some minutes after the start of the Pi and then
+# four times an hour. It gets the newest commit of the repository in
+# /opt/arcade/config/games-source.env. When that commit is new and its games
+# pass the kiosk's own check, the script makes /opt/arcade/games the same as
+# the repository's games/ folder. With no network, a bad repository or a
+# game with a defect, the games on the Pi stay as they are.
+#
+# A new game can need a newer kiosk than this card has (game.json,
+# "requires"). The script copies it too; the menu shows it greyed out until
+# the card has a new flash.
+set -eu
+. /opt/arcade/config/games-source.env
+[ -n "${GAMES_REPO:-}" ] || exit 0
+BRANCH="${GAMES_BRANCH:-main}"
+STATE=/var/lib/arcade-sync
+CLONE="$STATE/repo"
+APPLIED="$STATE/applied"
+GAMES=/opt/arcade/games
+REPORT=/run/arcade/sync.json
+# Only https, no prompts, and no code of the repository runs: git gets
+# files, and the check is the copy in this image.
+export GIT_TERMINAL_PROMPT=0 GIT_CONFIG_NOSYSTEM=1 HOME="$STATE"
+GIT="git -c protocol.allow=never -c protocol.https.allow=always -c core.hooksPath=/dev/null -c core.symlinks=false"
+
+report() {
+    printf '{"time": %s, "ok": %s, "message": "%s"}\n' "$(date +%s)" "$1" "$2" > "$REPORT.tmp"
+    chmod 644 "$REPORT.tmp"
+    mv "$REPORT.tmp" "$REPORT"
+}
+
+if [ ! -d "$CLONE/.git" ]; then
+    rm -rf "$CLONE"
+    $GIT init -q "$CLONE"
+fi
+cd "$CLONE"
+if ! $GIT fetch -q --depth 1 --no-tags "$GAMES_REPO" "$BRANCH" 2>/dev/null; then
+    echo "no answer from $GAMES_REPO; the games stay as they are"
+    exit 0
+fi
+NEW="$($GIT rev-parse FETCH_HEAD)"
+if [ "$NEW" = "$(cat "$APPLIED" 2>/dev/null)" ]; then
+    echo "no new commit ($NEW)"
+    exit 0
+fi
+$GIT checkout -q -f --detach FETCH_HEAD
+$GIT clean -q -fdx
+
+if ! ls "$CLONE"/games/*/index.html >/dev/null 2>&1; then
+    echo "commit $NEW has no games; the games stay as they are"
+    exit 0
+fi
+if ! DEFECTS="$(python3 -I /opt/arcade/bin/arcade-check-games "$CLONE/games" 2>&1)"; then
+    echo "commit $NEW did not pass the check; the games stay as they are"
+    echo "$DEFECTS"
+    echo "$NEW" > "$APPLIED"
+    exit 0
+fi
+
+changes=$(rsync -rc --delete --delay-updates --chmod=D755,F644 --out-format='%n' \
+    --exclude='.*' "$CLONE/games/" "$GAMES/" | wc -l)
+echo "$NEW" > "$APPLIED"
+count=$(ls -d "$GAMES"/*/ 2>/dev/null | wc -l)
+sync
+if [ "$changes" -gt 0 ]; then
+    report true "New games from the network: $count games now."
+    echo "updated $changes paths from commit $NEW; $count games"
+else
+    echo "commit $NEW has the same games"
+fi

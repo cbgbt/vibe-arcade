@@ -9,7 +9,7 @@ export async function fetchGamesText() {
   }
 }
 
-/** Return the kiosk status (gamepads, addresses, the last USB update), or null. */
+/** Return the kiosk status (gamepads, addresses, the kiosk version, the last game update), or null. */
 export async function fetchStatus() {
   try {
     return await (await fetch('/api/status')).json();

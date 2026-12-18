@@ -100,15 +100,27 @@ export function createShelf(track) {
       run();
       return true;
     },
+    /** The box with the focus says "no": it shakes one time. For a game that cannot start. */
+    refuse() {
+      const body = boxes[focus]?.querySelector('.box-body');
+      if (!body) return;
+      body.classList.remove('is-refusing');
+      void body.offsetWidth;
+      body.classList.add('is-refusing');
+      body.addEventListener('animationend', () => body.classList.remove('is-refusing'), { once: true });
+    },
     /** The index of the game with the focus. */
     get focus() { return focus; },
   };
 }
 
-/** Make the box of one game: a front with the cover, two sides, a top, and a light. */
+/**
+ * Make the box of one game: a front with the cover, two sides, a top, and a light.
+ * The box of a blocked game (one that needs a newer kiosk) is gray.
+ */
 function makeBox(game) {
   const box = document.createElement('article');
-  box.className = 'box';
+  box.className = game.blocked ? 'box is-blocked' : 'box';
   box.style.setProperty('--accent', accentOf(game));
   const body = document.createElement('div');
   body.className = 'box-body';

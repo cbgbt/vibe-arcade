@@ -14,6 +14,7 @@
 // then the song that uses each part of the song format, then silence); one
 // plays a tone in the left speaker only, then in the right speaker only.
 
+const TITLE_X = 50;            // Left edge of the title, in game pixels: clear of the kiosk's corner hint.
 const BOX_WIDTH = 150;
 const BOX_HEIGHT = 54;
 const BOX_X = [6, 164];
@@ -128,7 +129,8 @@ function drawSoundCheck() {
 function draw() {
   ctx.fillStyle = '#0a0c1a';
   ctx.fillRect(0, 0, Kit.WIDTH, Kit.HEIGHT);
-  Kit.text(ctx, 'GAMEPAD TEST', 6, 5, { color: '#5ab0ff', scale: 2, shadow: '#16335a' });
+  // The title starts right of the top-left corner: the kiosk shows its exit hint there (docs/game-standard.md).
+  Kit.text(ctx, 'GAMEPAD TEST', TITLE_X, 5, { color: '#5ab0ff', scale: 2, shadow: '#16335a' });
   Kit.text(ctx, 'PRESS EACH BUTTON.', Kit.WIDTH - 6, 3, { color: '#9aa0bd', align: 'right' });
   Kit.text(ctx, 'IT LIGHTS ON THE MAP', Kit.WIDTH - 6, 12, { color: '#9aa0bd', align: 'right' });
   for (let player = 1; player <= 4; player++) {

@@ -105,7 +105,8 @@ arcade-panel.is-pressing { animation: ui-map-press 1.4s steps(1) infinite; }
 }
 .ui-button.is-danger.is-focus { --accent: var(--c-danger); }
 
-/* A short message at the bottom of the screen. */
+/* A short message above the page. "is-small" is for a corner of a screen
+   that has other content, for example a game. */
 .ui-banner {
   padding: 0.8rem 1.5rem;
   border: var(--border) solid var(--accent);
@@ -115,6 +116,44 @@ arcade-panel.is-pressing { animation: ui-map-press 1.4s steps(1) infinite; }
   color: var(--c-text);
   font-weight: 700;
   white-space: nowrap;
+}
+
+.ui-banner.is-small {
+  padding: 0.35rem 0.8rem 0.35rem 0.5rem;
+  border-radius: var(--r-sm);
+  font-size: var(--t-sm);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.ui-banner.is-small arcade-panel { height: 2.2em; }
+
+/* A notice: a thing is not available, and why. The first line (<strong>)
+   makes sense alone; the second line (<span>) tells what to do. "is-no"
+   moves the notice one time, when a player tries the thing. */
+.ui-notice {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.9rem 1.2rem;
+  border: var(--border) solid var(--c-yellow);
+  border-radius: var(--r-md);
+  background: rgb(19 11 46 / 88%);
+  color: var(--c-text);
+  font-weight: 700;
+}
+.ui-notice strong {
+  color: var(--c-yellow);
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: var(--t-sm);
+  line-height: 1.3;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.ui-notice.is-no { animation: ui-notice-no var(--m-med) var(--ease-out); }
+@keyframes ui-notice-no {
+  25% { transform: translateX(-0.5rem); }
+  60% { transform: translateX(0.4rem); }
 }
 
 /* Text that goes on and off, as on an arcade cabinet. */

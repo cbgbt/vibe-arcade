@@ -12,8 +12,9 @@ is a setting in `config/site.env`, not the name of the product.
 
 - **The card is built, not set up by hand.** One command makes the image and
   one command writes the card, so a card that fails is replaced in minutes.
-- **The kiosk works with no network.** All software is in the image. The
-  network is only for an admin who uses SSH.
+- **The kiosk works with no network.** All software is in the image. With a
+  network, the Pi also gets new games from the repository, and an admin can
+  use SSH.
 - **A USB port is a player.** The player number of a control panel comes
   from the USB port it is in, and that map is one file in this repo. It does
   not depend on which panel a person presses first.
@@ -79,18 +80,23 @@ game sounds and feels, with the target levels and the kit's API.
 `games/.make/` has the tools that drew the covers and recorded the video
 demo; they read `panel.js` from its place in this repo.
 
-There are four procedures to put games on the Pi. Each one makes the games
+There are five procedures to put games on the Pi. Each one makes the games
 on the Pi the same as `games/`, so a game that is not in `games/` is removed.
 
-1. **USB drive.** Run `just usb FOLDER`, then put the drive in the Pi. The Pi
+1. **Push to the repository.** This is the usual procedure. A Pi with a
+   network looks at the public repository each 15 minutes and copies the
+   games of the newest commit of `main`. See "Game updates from the
+   repository".
+
+2. **USB drive.** Run `just usb FOLDER`, then put the drive in the Pi. The Pi
    copies the `arcade-games` folder of the drive and shows a message on the
    menu. A drive without an `arcade-games` folder is ignored. With no drive,
    the games stay as they are.
-2. **The card, in this computer.** Run `just card-games /dev/sdX`. It changes
+3. **The card, in this computer.** Run `just card-games /dev/sdX`. It changes
    only the games, in seconds.
-3. **The network.** Run `just push-games gamepi.local`. This computer must
+4. **By SSH.** Run `just push-games gamepi.local`. This computer must
    be able to get to the Pi through SSH; a guest network can prevent that.
-4. **New card.** Run `just flash /dev/sdX`.
+5. **New card.** Run `just flash /dev/sdX`.
 
 What a game gets from the kiosk:
 
@@ -104,6 +110,35 @@ What a game gets from the kiosk:
 - The two buttons above the stick, held together for 2 seconds, close the
   game. A game must not use that chord.
 - The pointer is hidden.
+
+## Game updates from the repository
+
+`config/games-source.env` names the public git repository and the branch.
+A timer on the Pi (`arcade-git-sync.timer`) starts `arcade-git-sync` 2
+minutes after the start and then each 15 minutes. The script:
+
+1. Gets the newest commit. With no network, nothing changes.
+2. Examines its games with the kiosk's own copy of the checker
+   (`arcade-check-games`, the `scripts/check-games.py` of the card's flash).
+   A commit with a defect changes nothing.
+3. Makes `/opt/arcade/games` the same as the commit's `games/` folder, and
+   the menu shows a message.
+
+Only games come this way. The menu, the server and the OS change only with a
+flash. `config/kiosk-version` is the version of the kiosk; a game that needs
+a newer kiosk than the card has says so with `"requires"` in its
+`game.json`, and the menu shows it greyed out with a message that the arcade
+needs a new flash. [docs/game-standard.md](docs/game-standard.md), "Kiosk
+version", has the rule for when the version changes.
+
+No code of the repository runs on the Pi outside the browser: git only gets
+files, and a game is a web page. To turn the updates off for a card, leave
+`GAMES_REPO` empty and flash.
+
+The repository's games win over a USB drive at the next new commit: a USB
+update stays until then.
+
+Logs: `journalctl -u arcade-git-sync`.
 
 ## The control panel
 
@@ -204,9 +239,13 @@ Button names: `bottom` `right` `left` `top` `l1` `r1` `l2` `r2` `select`
   in, for when the desktop does not start. Ctrl+Alt+F7 goes back.
 - **Wi-Fi:** the Pi joins the network in `config/site.env` at each start.
   A card with no Wi-Fi network in its site settings keeps the radio off.
+- **Screen:** `HDMI_OUTPUT` in `config/site.env` names the HDMI port of the
+  screen. The Pi keeps that port on with a fixed 1080p mode, so that sound
+  and picture work when the TV starts after the Pi. Without it, the Pi
+  finds a late TV's picture but not its sound.
 - **Stop the kiosk at boot:** put a `#` before the line in
   `/home/pi/.config/labwc/autostart` and restart.
-- **Logs:** `journalctl -u arcade-server -u 'arcade-usb-sync@*'`
+- **Logs:** `journalctl -u arcade-server -u 'arcade-usb-sync@*' -u arcade-git-sync`
 
 ## Test in a VM
 
@@ -228,6 +267,8 @@ HDMI sound, or the partition resize at first boot.
 | --- | --- |
 | `config/base-image.env` | The official OS image and its checksum. |
 | `config/players.json`, `config/pads.json` | Player order and gamepad button tables. |
+| `config/kiosk-version` | The version of the kiosk, for games that need a newer one. |
+| `config/games-source.env` | The public git repository that the Pi gets new games from. |
 | `config/site.env` | Site settings and secrets. Not in git. |
 | `docs/` | The game standard, the design system, and the sound and feel standard. |
 | `games/` | The games. |
@@ -235,6 +276,6 @@ HDMI sound, or the partition resize at first boot.
 | `games/.make/` | Tools that drew the covers and recorded the video demo. |
 | `rootfs/` | Files that go on the Pi at the same path. |
 | `rootfs/usr/share/plymouth/themes/arcade/` | The boot splash. |
-| `rootfs/opt/arcade/bin/` | `arcade-server`, `arcade_pads.py`, `arcade-kiosk`, `arcade-usb-sync`. |
+| `rootfs/opt/arcade/bin/` | `arcade-server`, `arcade_pads.py`, `arcade-kiosk`, `arcade-usb-sync`, `arcade-git-sync`. |
 | `rootfs/opt/arcade/selector/` | The menu page (`js/`, `menu.css`), the design system (`ui/`), the panel map (`panel.js`) and `shim.js`. |
 | `scripts/` | Build, flash and VM scripts, the game checker, and the loudness meter. |

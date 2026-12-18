@@ -2,7 +2,7 @@
 # apply-site.sh ROOT: write the site settings into a mounted kiosk image.
 #
 # The settings are in config/site.env (or the file in $SITE_ENV): the name of
-# the Pi, Wi-Fi, SSH keys, timezone and keyboard. flash.sh calls this for the
+# the Pi, Wi-Fi, SSH keys, timezone, keyboard, and the HDMI port of the screen. flash.sh calls this for the
 # card, and vm.sh for the test machine.
 set -euo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
@@ -13,6 +13,7 @@ SITE_ENV="${SITE_ENV:-$REPO/config/site.env}"
 . "$SITE_ENV"
 : "${ARCADE_HOSTNAME:=gamepi}" "${WIFI_SSID:=}" "${WIFI_PASSWORD:=}" "${WIFI_COUNTRY:=US}"
 : "${SSH_PUBLIC_KEYS:=}" "${TIMEZONE:=UTC}" "${KEYBOARD_LAYOUT:=us}"
+: "${HDMI_OUTPUT:=}" "${HDMI_MODE:=1920x1080@60}"
 
 echo "$ARCADE_HOSTNAME" | sudo tee "$ROOT/etc/hostname" >/dev/null
 sudo sed -i "s/^127\.0\.1\.1.*/127.0.1.1\t$ARCADE_HOSTNAME/" "$ROOT/etc/hosts"
@@ -25,6 +26,26 @@ sudo sed -i "s/^XKBLAYOUT=.*/XKBLAYOUT=\"$KEYBOARD_LAYOUT\"/" "$ROOT/etc/default
 for env in "$ROOT/etc/xdg/labwc/environment" "$ROOT/etc/xdg/labwc-greeter/environment"; do
     [ -f "$env" ] && sudo sed -i "s/^XKB_DEFAULT_LAYOUT=.*/XKB_DEFAULT_LAYOUT=$KEYBOARD_LAYOUT/" "$env"
 done
+
+# The screen. Without this, the Pi turns an HDMI port on only when it finds a
+# screen there. A TV that starts after the Pi is then found late: the picture
+# comes, but the sound device of that port was not usable at the start and
+# the sound stays off until a restart. With HDMI_OUTPUT set, that port is
+# always on, with one fixed mode, so picture and sound do not depend on when
+# the TV starts. (A forced port with no screen on it would be a second,
+# invisible screen: force only the port that the screen is in.)
+sudo sed -i -e 's/ *video=HDMI-A-[0-9]:[^ ]*//g' "$ROOT/boot/firmware/cmdline.txt"
+KANSHI="$ROOT/home/pi/.config/kanshi/config"
+sudo rm -f "$KANSHI"
+if [ -n "$HDMI_OUTPUT" ]; then
+    case "$HDMI_OUTPUT" in HDMI-A-1|HDMI-A-2) ;; *) echo "error: HDMI_OUTPUT must be HDMI-A-1 or HDMI-A-2" >&2; exit 1 ;; esac
+    # The D at the end forces the port on as a digital output.
+    sudo sed -i -e "1s/\$/ video=$HDMI_OUTPUT:${HDMI_MODE}D/" "$ROOT/boot/firmware/cmdline.txt"
+    # The desktop uses the same mode, also when the TV offers a larger one.
+    sudo install -d -o 1000 -g 1000 "$(dirname "$KANSHI")"
+    printf 'profile kiosk {\n\toutput %s enable mode %sHz\n}\n' "$HDMI_OUTPUT" "$HDMI_MODE" | sudo tee "$KANSHI" >/dev/null
+    sudo chown 1000:1000 "$KANSHI"
+fi
 
 # Wi-Fi is off until the kernel knows the country.
 sudo sed -i -e 's/ *cfg80211\.ieee80211_regdom=[^ ]*//' \
@@ -56,4 +77,4 @@ cat $SSH_PUBLIC_KEYS 2>/dev/null | sudo tee "$ROOT/home/pi/.ssh/authorized_keys"
 sudo chown 1000:1000 "$ROOT/home/pi/.ssh/authorized_keys"
 sudo chmod 600 "$ROOT/home/pi/.ssh/authorized_keys"
 
-echo "site: $ARCADE_HOSTNAME, wifi '${WIFI_SSID:-none}' ($WIFI_COUNTRY), $(sudo grep -c . "$ROOT/home/pi/.ssh/authorized_keys") ssh key(s), $TIMEZONE, keyboard $KEYBOARD_LAYOUT"
+echo "site: $ARCADE_HOSTNAME, wifi '${WIFI_SSID:-none}' ($WIFI_COUNTRY), $(sudo grep -c . "$ROOT/home/pi/.ssh/authorized_keys") ssh key(s), $TIMEZONE, keyboard $KEYBOARD_LAYOUT, screen ${HDMI_OUTPUT:-found by the Pi}${HDMI_OUTPUT:+ $HDMI_MODE}"

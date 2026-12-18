@@ -1,0 +1,10 @@
+[Unit]
+Description=Look for new arcade games in the git repository
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=15min
+RandomizedDelaySec=1min
+
+[Install]
+WantedBy=timers.target

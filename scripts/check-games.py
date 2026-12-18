@@ -24,7 +24,7 @@ ID = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 # A src or href that leaves the folder for the network.
 REMOTE = re.compile(r"""(?:src|href)\s*=\s*["'](?:https?:)?//""", re.IGNORECASE)
 LIMITS = {"title": 24, "description": 60}
-KNOWN = {"title", "players", "description", "genre", "year", "author", "accent", "cover", "demo"}
+KNOWN = {"title", "players", "description", "genre", "year", "author", "accent", "cover", "demo", "requires"}
 # The kit files in the order a page loads them: kit.js needs the other two.
 KIT_ORDER = ("kit-audio.js", "kit-feel.js", "kit.js")
 SCRIPT = re.compile(r"""<script[^>]*\bsrc\s*=\s*["']([^"']+)["']""", re.IGNORECASE)
@@ -74,6 +74,13 @@ def check_game(folder):
         defects.append('game.json: players must be like "1", "2", "1-2" or "1-4"')
     if "accent" in meta and not ACCENT.match(str(meta["accent"])):
         defects.append("game.json: accent must be a color like #ffcf3f")
+    if "requires" in meta:
+        requires = meta["requires"]
+        newest = newest_kiosk(folder.parent)
+        if not isinstance(requires, int) or isinstance(requires, bool) or requires < 1:
+            defects.append("game.json: requires must be a kiosk version: a whole number, 1 or more")
+        elif newest is not None and requires > newest:
+            defects.append(f"game.json: requires is {requires}, but the newest kiosk version is {newest} (config/kiosk-version)")
 
     cover = meta.get("cover") or next((n for n in COVER_NAMES if (folder / n).is_file()), None)
     if cover:
@@ -100,6 +107,14 @@ def check_game(folder):
         if "arcade" not in pages:
             defects.append('demo is "attract" but the game does not read navigator.arcade.attract')
     return defects + check_kit(folder, page.read_text(errors="replace"))
+
+
+def newest_kiosk(games):
+    """Return the kiosk version of the repository that `games` is in, or None when it is not in one."""
+    try:
+        return int((games.parent / "config" / "kiosk-version").read_text().strip())
+    except (OSError, ValueError):
+        return None
 
 
 def check_kit(folder, html):

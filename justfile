@@ -55,7 +55,7 @@ smoke *args:
 
 # Run the selector and the games on this computer at http://localhost:8080/
 dev:
-    ARCADE_ROOT=rootfs/opt/arcade ARCADE_GAMES=games ARCADE_RUN=out/run ARCADE_STATE=out/state python3 rootfs/opt/arcade/bin/arcade-server
+    ARCADE_ROOT=rootfs/opt/arcade ARCADE_CONFIG=config ARCADE_GAMES=games ARCADE_RUN=out/run ARCADE_STATE=out/state python3 rootfs/opt/arcade/bin/arcade-server
 
 # Copy the player order that was set on the Pi into this repo, for example: just players gamepi.local
 players host:

@@ -14,7 +14,7 @@ import { startInput } from './input.js';
 import { createShelf } from './shelf.js';
 import { createScreen } from './screen.js';
 import { createAdmin } from './admin.js';
-import { drawInfo } from './info.js';
+import { drawInfo, refuseInfo } from './info.js';
 import { accentOf } from './cover.js';
 import { showBanner, hideBanner } from './banners.js';
 import { play } from '/ui/sound.js';
@@ -26,7 +26,7 @@ const SETTINGS_HOLD_MS = 3000;   // How long the pair and stick down are held to
 
 // What a hold of the meta pair does in each mode.
 const CHORDS = {
-  exit: { id: 'exit', label: 'Keep holding to go back to the menu', ms: HOLD_MS, stick: '' },
+  exit: { id: 'exit', label: 'Keep holding: menu', ms: HOLD_MS, stick: '' },
   settings: { id: 'settings', label: 'Keep holding to open the kiosk settings', ms: SETTINGS_HOLD_MS, stick: 'down' },
   close: { id: 'close', label: 'Keep holding to close', ms: HOLD_MS, stick: '' },
 };
@@ -47,7 +47,7 @@ let mode = 'wake';
 let games = [];
 let gamesText = '';
 let status = null;
-let usbStamp = null;
+let syncStamp = null;     // The time of the last game update the menu knows of.
 let lastInput = performance.now();
 
 function setMode(next) {
@@ -81,6 +81,7 @@ function showFocus() {
   }
   document.body.style.setProperty('--accent', accentOf(game));
   drawInfo($('info'), game);
+  $('hint-play').classList.toggle('is-off', Boolean(game.blocked));
   if (mode === 'menu') screen.show(game);
   else screen.clear();
 }
@@ -98,6 +99,13 @@ function moveFocus(count) {
 }
 
 // ---------------------------------------------------------------- games
+
+/** A blocked game does not start: the error sound, and its box and its notice say "no". */
+function refuse() {
+  play('error');
+  shelf.refuse();
+  refuseInfo($('info'));
+}
 
 /** Start a game: the menu flies away, then the game comes on as an old TV does. */
 function launch(game) {
@@ -137,7 +145,7 @@ function closeGame() {
 
 // ---------------------------------------------------------------- status
 
-/** Read the kiosk status: connected gamepads, addresses, the last USB update. */
+/** Read the kiosk status: connected gamepads, addresses, the last game update (USB drive or network). */
 async function loadStatus() {
   const next = await fetchStatus();
   if (!next) return;
@@ -152,13 +160,13 @@ async function loadStatus() {
     chip.append(number, ` ${p.name}`);
     return chip;
   }) : ['No gamepad connected']));
-  const sync = status.usbSync;
-  if (sync && usbStamp !== null && sync.time !== usbStamp) {
+  const sync = status.sync;
+  if (sync && syncStamp !== null && sync.time !== syncStamp) {
     showBanner('toast', 8000, sync.message);
     play('ok');
     loadGames();
   }
-  usbStamp = sync ? sync.time : 0;
+  syncStamp = sync ? sync.time : 0;
   if (mode === 'admin') admin.draw();
 }
 
@@ -186,7 +194,10 @@ function press(name, player) {
     else if (name === 'right') moveFocus(1);
     else if (name === 'l') moveFocus(-JUMP);
     else if (name === 'r') moveFocus(JUMP);
-    else if (name === 'a' && games[shelf.focus]) launch(games[shelf.focus]);
+    else if (name === 'a' && games[shelf.focus]) {
+      if (games[shelf.focus].blocked) refuse();
+      else launch(games[shelf.focus]);
+    }
   } else if (mode === 'admin') {
     admin.press(name, player);
   }
@@ -212,6 +223,8 @@ startInput({
     lastInput = performance.now();
     $('hold-label').textContent = chord.label;
     $('hold-map').setAttribute('stick', chord.stick);
+    // In a game the hold banner is the small one in the corner, clear of the game's own text.
+    $('hold').classList.toggle('is-small', mode === 'game');
     $('hold').hidden = part < 0.15;
     $('hint').hidden = true;
     $('hold-bar').style.transform = `scaleX(${part})`;

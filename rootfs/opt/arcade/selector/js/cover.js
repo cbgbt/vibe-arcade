@@ -7,8 +7,12 @@
 const PALETTE = ['#ff3d9a', '#2de2e6', '#ffd23f', '#ff7a2f', '#9d4edd', '#5dff8f'];
 const HEX = /^#[0-9a-fA-F]{6}$/;
 
-/** Return the accent color of a game: its own, or a stable one from the palette. */
+/**
+ * Return the accent color of a game: its own, or a stable one from the palette.
+ * A game that this kiosk cannot run has no color: it gets the dim text color.
+ */
 export function accentOf(game) {
+  if (game.blocked) return 'var(--c-dim)';
   if (HEX.test(game.accent || '')) return game.accent;
   let sum = 0;
   for (const letter of game.id) sum = (sum * 31 + letter.charCodeAt(0)) >>> 0;

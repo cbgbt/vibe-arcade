@@ -42,7 +42,8 @@ kit, `kit.js`, `kit-audio.js` and `kit-feel.js`. See "The kit".
   "year": 2026,
   "author": "Office Games",
   "accent": "#b48cff",
-  "demo": "attract"
+  "demo": "attract",
+  "requires": 1
 }
 ```
 
@@ -55,6 +56,7 @@ kit, `kit.js`, `kit-audio.js` and `kit-feel.js`. See "The kit".
 | `accent` | One color, `#rrggbb`. The menu uses it for the light around the game. |
 | `cover` | File name of the cover, if it is not `cover.png`, `cover.webp`, `cover.jpg` or `cover.svg`. |
 | `demo` | `"attract"`, or the file name of a video. See "Demo". |
+| `requires` | The lowest kiosk version that the game runs on. A whole number. Default: 1. See "Kiosk version". |
 
 ## Cover
 
@@ -112,6 +114,41 @@ A game with no demo shows its cover.
   that chord. A game can use each of the two alone.
 - The pointer is hidden.
 - The screen is 16:9. Fill the window at any size.
+- For the first 5 seconds of a game, the kiosk shows a small hint in the
+  top-left corner (how to go back to the menu). It is about 13% of the
+  width and 6% of the height. Keep that corner free on the ready screen: no
+  title, no join slot, no timer there. Scores can be there during play.
+  The same corner shows a bar while a player holds the exit chord.
+
+## Kiosk version
+
+A card gets new games from the network without a new flash, but it gets a
+new kiosk (the menu, the server, the panel map, what this document says the
+kiosk gives a game) only with a flash. So a new game can arrive on a card
+whose kiosk is too old for it. The kiosk version prevents a broken game:
+
+- `config/kiosk-version` is the version of the kiosk in this repository: one
+  whole number. A card has the number that the repository had when the card
+  was flashed. The kiosk settings show it.
+- Add 1 to it in the same change that gives a game something new to rely on:
+  a new part of `navigator.arcade`, a new field of `game.json` that the menu
+  must understand, a change in what the kiosk does with gamepads or sound.
+  A change that no game can see (the look of the menu, a defect fix) does
+  not change the number.
+- A game that relies on that new thing says so: `"requires": N` in its
+  `game.json`, with N the kiosk version that first has it.
+- A card with a lower version still copies the game and shows it on the
+  menu, greyed out, with a message that the arcade needs a new flash. It
+  does not start the game.
+
+`just check` fails a game that requires a version higher than
+`config/kiosk-version`.
+
+Version history:
+
+| Version | What a game can rely on from this version |
+| --- | --- |
+| 1 | All that this document describes. |
 
 ## Show the controls
 

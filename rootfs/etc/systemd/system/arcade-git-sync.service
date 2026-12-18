@@ -1,0 +1,16 @@
+[Unit]
+Description=Arcade kiosk game update from the git repository
+Wants=network-online.target
+After=network-online.target arcade-server.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/arcade/bin/arcade-git-sync
+TimeoutStartSec=300
+StateDirectory=arcade-sync
+# The script writes the games and its own state, and nothing else.
+ProtectSystem=strict
+ReadWritePaths=/opt/arcade/games /run/arcade
+ProtectHome=true
+PrivateTmp=true
+NoNewPrivileges=true

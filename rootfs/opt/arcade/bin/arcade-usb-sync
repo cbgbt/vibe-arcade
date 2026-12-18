@@ -10,7 +10,7 @@ set -eu
 DEVICE="/dev/$1"
 MOUNT="/run/arcade/usb-$1"
 GAMES=/opt/arcade/games
-REPORT=/run/arcade/usb-sync.json
+REPORT=/run/arcade/sync.json
 
 report() {
     printf '{"time": %s, "ok": %s, "message": "%s"}\n' "$(date +%s)" "$1" "$2" > "$REPORT.tmp"

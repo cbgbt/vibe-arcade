@@ -43,6 +43,7 @@ export function createAdmin(kiosk) {
       ['Name', s.hostname ? `${s.hostname}.local` : '…'],
       ['Address', (s.addresses || []).join(', ') || 'No network'],
       ['Image', s.release || '…'],
+      ['Version', s.kiosk ?? '…'],
       ...pads.map((p) => [`Player ${p.player}`, `${p.name}, ${p.model} on ${p.port}${p.configured ? '' : ' (not saved)'}`]),
     ];
     if (!pads.length) facts.push(['Gamepads', s.pads?.managed ? 'None connected' : 'Player order is not managed on this machine']);
