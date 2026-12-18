@@ -16,22 +16,6 @@ SIZE="$(lsblk -bdno SIZE "$DEVICE")"
 [ "$SIZE" -le 300000000000 ] || die "$DEVICE is larger than 300 GB; refusing"
 [ "$SIZE" -ge "$(stat -c %s "$IMG")" ] || die "the card is smaller than the image"
 
-lsblk -o NAME,SIZE,RM,TRAN,MODEL)"
-IMG="$OUT/gamepi.img"
-[ -f "$IMG" ] || die "out/gamepi.img is missing; run: just build"
-[ -f "$REPO/config/site.env" ] || die "config/site.env is missing; copy config/site.env.example"
-
-NAME="$(basename "$DEVICE")"
-[ "$(lsblk -dno TYPE "$DEVICE")" = disk ] || die "$DEVICE is a partition; give the whole card"
-[ "$(cat "/sys/block/$NAME/removable")" = 1 ] || die "$DEVICE is not removable; this is not an SD card reader"
-SIZE="$(lsblk -bdno SIZE "$DEVICE")"
-[ "$SIZE" -gt 0 ] || die "$DEVICE has no card in it"
-[ "$SIZE" -le 300000000000 ] || die "$DEVICE is larger than 300 GB; refusing"
-[ "$SIZE" -ge "$(stat -c %s "$IMG")" ] || die "the card is smaller than the image"
-if lsblk -no MOUNTPOINTS "$DEVICE" | grep -q .; then
-    die "$DEVICE has mounted partitions; unmount them first"
-fi
-
 lsblk -o NAME,SIZE,RM,TRAN,MODEL,FSTYPE,LABEL "$DEVICE"
 if [ "${2:-}" != "--yes" ]; then
     read -r -p "Erase $DEVICE and write the kiosk image? Type yes: " answer
