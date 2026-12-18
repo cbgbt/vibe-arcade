@@ -32,6 +32,14 @@ sudo sed -i -e 's/ *cfg80211\.ieee80211_regdom=[^ ]*//' \
 
 CONNECTION="$ROOT/etc/NetworkManager/system-connections/site-wifi.nmconnection"
 sudo rm -f "$CONNECTION"
+# The OS image has Wi-Fi off in two places, until a person turns it on in the
+# desktop: the kernel blocks all radios at start, and NetworkManager's saved
+# state has the Wi-Fi radio off. A site with a Wi-Fi network turns both on.
+RADIO=0
+[ -n "$WIFI_SSID" ] && RADIO=1
+echo "options rfkill default_state=$RADIO" | sudo tee "$ROOT/etc/modprobe.d/rfkill_default.conf" >/dev/null
+printf '[main]\nWirelessEnabled=%s\n' "$([ "$RADIO" = 1 ] && echo true || echo false)" \
+    | sudo tee "$ROOT/var/lib/NetworkManager/NetworkManager.state" >/dev/null
 if [ -n "$WIFI_SSID" ]; then
     {
         printf '[connection]\nid=site-wifi\ntype=wifi\nautoconnect=true\nautoconnect-retries=0\n\n'
