@@ -1341,6 +1341,11 @@
         filter.type = 'highpass';
         filter.frequency.value = STANDARD.highpass;
         filter.Q.value = q;
+        // Always two channels: the input changes from one to two channels when
+        // a note with a pan starts, and a filter that changes its channel
+        // count in the middle of the sound can click (Firefox warns of it).
+        filter.channelCount = 2;
+        filter.channelCountMode = 'explicit';
         filter.connect(tail);
         tail = filter;
       }

@@ -557,10 +557,27 @@ place.
 
 | Game | Key | Tempo | Main loop | Songs | Effects |
 | --- | --- | --- | --- | --- | --- |
-| Moon Volley | F Lydian | 120, 3 rows a beat (shuffle) | 64 s | main, lobby (104), kickoff, victory, defeat (96) | join, count, serve, touchdown, wall, bounce, matchPoint, select (`ui`); jump, hit, net (`action`); point (`reward`); spike, ground (`impact`) |
-| Rooftop Dash | F# minor | 156, faster with the run (to 172) | 49 s | main, lobby, countin, win, over | step (`texture`); land, select (`ui`); jump, airjump, near (`action`); go, milestone, best (`reward`); fall, vent (`impact`) |
+| Moon Volley | F major, with jazz chords | 108, with a light swing | 80 s | main, lobby (92), kickoff, victory, defeat (84) | join, count, serve, touchdown, wall, bounce, matchPoint, select (`ui`); jump, hit, net (`action`); point (`reward`); spike, ground (`impact`) |
+| Rooftop Dash | F# minor | 156, faster with the run (to 172) | 74 s (67 s at the top tempo), after a 2-bar intro | main, lobby, countin, win, over | step (`texture`); land, select (`ui`); jump, airjump, near (`action`); go, milestone, best (`reward`); fall, vent (`impact`) |
 | Paint Panic | B-flat major | 120 | 48 s (after a count-in bar) | main, lobby, win, lose, draw | paint (`texture`); join, count, warn, star, tally (`ui`); go, lead (`reward`); splat (`impact`); end, crown (`big`) |
 | Gamepad Test | D minor, A minor | 150, 118 | 26 s, 26 s | check (the reference), groove (the song format) | one for each class, and a speaker tone |
+
+What each game's music is:
+
+- **Moon Volley** is the lounge track. Its lead is sparse: a note on beats 1
+  and 2, silence, and two pickups into the next bar, for three bars; the
+  fourth bar drives. The bass walks, and the kick only pushes it down (a
+  `pump`), because a walking bass must go on.
+- **Rooftop Dash** is the bass track. The bass is the melody: a riff of five
+  static, dirty wavetable voices that change from note to note, cut hard by
+  the kick (kick and bass share one channel). The other voices are parts of
+  the same line: short answers, and one or two square notes that join two
+  bass sounds. The high voices mostly drive; a high lead sings in one
+  section only.
+- **Paint Panic** is the party track: a call and an answer between two
+  voices, a funk bass with the kick gate (`choke`), chord stabs on the
+  off-beats, and a rush in the last 10 seconds that lands on the end
+  whistle's beat.
 
 The menu has its own effects (`docs/design-system.md`, "Sound"), at the `ui`
 level, so that going from the menu into a game is not a jump in loudness.
