@@ -2,12 +2,14 @@
 # build-base.sh: make out/base.img, the stock OS plus packages and OS settings.
 #
 # This is the slow stage (it runs apt for arm64 through qemu-user). Its result
-# is kept and made again only when the base image or scripts/base-setup.sh
-# changes.
+# is kept and made again only when the base image, scripts/base-setup.sh, or
+# the boot splash changes. The boot splash is in this stage because it goes
+# into the initramfs, which only this stage makes.
 . "$(dirname "$0")/lib.sh"
 "$REPO/scripts/fetch-base.sh"
 mkdir -p "$OUT"
-STAMP="$(tree_hash config/base-image.env scripts/base-setup.sh scripts/build-base.sh)"
+SPLASH=(rootfs/usr/share/plymouth rootfs/etc/plymouth)
+STAMP="$(tree_hash config/base-image.env scripts/base-setup.sh scripts/build-base.sh "${SPLASH[@]}")"
 if [ -f "$OUT/base.img" ] && [ "$(cat "$OUT/base.stamp" 2>/dev/null)" = "$STAMP" ]; then
     say "Base stage is up to date"
     exit 0
@@ -25,6 +27,9 @@ sudo resize2fs "${LOOP}p2" >/dev/null
 
 say "Installing packages and OS settings in the image"
 mount_root "${LOOP}p"
+for part in "${SPLASH[@]}"; do
+    sudo rsync -a --chown=root:root "$REPO/$part/" "$ROOT/${part#rootfs/}/"
+done
 sudo install -m 755 "$REPO/scripts/base-setup.sh" "$ROOT/root/base-setup.sh"
 in_chroot /bin/bash /root/base-setup.sh
 sudo rm -f "$ROOT/root/base-setup.sh"

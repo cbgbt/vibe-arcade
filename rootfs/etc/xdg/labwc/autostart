@@ -1,0 +1,7 @@
+# The desktop session of the kiosk. This file replaces the one of the OS,
+# which also starts the desktop panel. The panel would show for a moment
+# before the menu, so the kiosk starts it only when the menu closes
+# (see /home/pi/.config/labwc/autostart).
+/usr/bin/lwrespawn /usr/bin/pcmanfm-pi &
+/usr/bin/kanshi &
+/usr/bin/lxsession-xdg-autostart

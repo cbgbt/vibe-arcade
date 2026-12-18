@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=arcade
+Description=The boot splash of Vibe Arcade
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/arcade
+ScriptFile=/usr/share/plymouth/themes/arcade/arcade.script

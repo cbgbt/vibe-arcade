@@ -123,6 +123,24 @@ Menu controls: the stick chooses, the main button plays, and the two buttons
 of the right column jump 5 games. After 3 minutes with no input the menu
 shows the title screen again.
 
+## The boot
+
+From power-on to the menu, the screen shows one scene: the title screen of
+the menu. The boot splash is a Plymouth theme
+(`rootfs/usr/share/plymouth/themes/arcade/`) with the logo, a sun that comes
+up behind the grid floor, and a loading line. The desktop behind the menu
+has the same picture, and the desktop panel starts only when an admin closes
+the menu. The firmware's test picture, the kernel logo and the text login
+are off the screen.
+
+`node scripts/make-splash.mjs` draws the splash pictures from the design
+system's font and colors. The splash is part of the first build stage,
+because it goes into the initramfs; a change to it makes `just build` run
+that stage again, which takes some minutes.
+
+The Pi 5 shows its own diagnostic screen for a moment at power-on, before it
+reads the card. The image cannot change that screen.
+
 ## Player order
 
 The kiosk server reads the gamepads (`arcade_pads.py`) and gives each USB
@@ -179,6 +197,8 @@ Button names: `bottom` `right` `left` `top` `l1` `r1` `l2` `r2` `select`
   shows, and the kiosk stays closed until the next start. Ctrl+Alt+T opens
   a terminal above the kiosk. To start the kiosk again, run
   `/opt/arcade/bin/arcade-kiosk &`.
+- **Text console:** Ctrl+Alt+F2 gives a text console where `pi` is logged
+  in, for when the desktop does not start. Ctrl+Alt+F7 goes back.
 - **Wi-Fi:** the Pi joins the network in `config/site.env` at each start.
   A card with no Wi-Fi network in its site settings keeps the radio off.
 - **Stop the kiosk at boot:** put a `#` before the line in
@@ -211,6 +231,7 @@ HDMI sound, or the partition resize at first boot.
 | `games/.kit/` | The one source of the shared game code, and its tests. |
 | `games/.make/` | Tools that drew the covers and recorded the video demo. |
 | `rootfs/` | Files that go on the Pi at the same path. |
+| `rootfs/usr/share/plymouth/themes/arcade/` | The boot splash. |
 | `rootfs/opt/arcade/bin/` | `arcade-server`, `arcade_pads.py`, `arcade-kiosk`, `arcade-usb-sync`. |
 | `rootfs/opt/arcade/selector/` | The menu page (`js/`, `menu.css`), the design system (`ui/`), the panel map (`panel.js`) and `shim.js`. |
 | `scripts/` | Build, flash and VM scripts, the game checker, and the loudness meter. |

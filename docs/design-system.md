@@ -219,6 +219,14 @@ A game with no accent color gets a color from the neon colors.
 
 Scenes:
 
+- **Power-on to title screen:** the boot splash is the title screen without
+  its prompt: the logo, the sun that comes up behind the floor, and a
+  `NOW LOADING` line with a row of blocks. The desktop behind the menu has
+  the same picture, so the scene does not change until the menu is there.
+  At shutdown the sun goes down. `scripts/make-splash.mjs` draws the splash
+  pictures from the tokens and the display font; draw them again after a
+  change to the logo, the colors or the floor.
+
 - **Title screen to menu:** the menu comes in from near the player.
 - **Menu to game:** the menu flies at the player, the screen goes white,
   and the game comes on from a line, as a tube does.

@@ -1,3 +1,4 @@
-# Game kiosk: Chromium full screen on the selector.
+# Vibe Arcade: Chromium full screen on the menu. When an admin closes it
+# (Alt+F4 on a keyboard), the desktop panel starts.
 # To stop the kiosk at boot, put a # before the next line and restart.
-/opt/arcade/bin/arcade-kiosk &
+(/opt/arcade/bin/arcade-kiosk; exec /usr/bin/lwrespawn /usr/bin/wf-panel-pi) &

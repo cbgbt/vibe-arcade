@@ -40,7 +40,7 @@ start() {
     say "Starting the test machine (emulated arm64; the boot takes some minutes)"
     qemu-system-aarch64 -M virt -cpu max -accel tcg,thread=multi -smp 8 -m 4096 \
         -kernel "$VM/vmlinuz" -initrd "$VM/initrd" \
-        -append "root=$(cat "$VM/rootdev") rootfstype=ext4 rootwait console=ttyAMA0 fsck.repair=yes" \
+        -append "root=$(cat "$VM/rootdev") rootfstype=ext4 rootwait console=ttyAMA0 fsck.repair=yes quiet splash plymouth.ignore-serial-consoles logo.nologo vt.global_cursor_default=0" \
         -drive if=none,file="$VM/vm.img",format=raw,id=card -device virtio-blk-pci,drive=card \
         -device virtio-gpu-pci,xres=1280,yres=720 -device virtio-rng-pci \
         -device qemu-xhci,id=usb -device usb-kbd -device usb-tablet \

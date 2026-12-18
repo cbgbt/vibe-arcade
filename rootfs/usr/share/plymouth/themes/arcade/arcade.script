@@ -1,0 +1,98 @@
+# arcade.script: the boot splash of the arcade kiosk.
+#
+# It shows the title screen of the menu while the Pi starts: the logo, a sun
+# that comes up behind a grid floor, and a "NOW LOADING" line with a row of
+# blocks. At shutdown the sun goes down. scripts/make-splash.mjs draws the
+# pictures for a 1920 x 1080 screen; this script scales them to the screen.
+
+DESIGN_WIDTH = 1920;
+DESIGN_HEIGHT = 1080;
+HORIZON = 562;          # Top of the floor in the design, as in wallpaper.png.
+LOGO_CENTER = 0.19;     # Middle of the logo, as a share of the screen height.
+LOADING_CENTER = 0.72;
+BLOCKS_CENTER = 0.80;
+BLOCK_COUNT = 10;
+BLOCK_SIZE = 36;
+BLOCK_GAP = 14;
+FRAMES_PER_SECOND = 50; # Plymouth calls the refresh function this often.
+RISE_SECONDS = 4;       # Time for the sun to come up, or to go down.
+BLINK_SECONDS = 0.5;    # Time that the loading line is on, then off.
+BLOCK_SECONDS = 0.18;   # Time between two steps of the row of blocks.
+
+Window.SetBackgroundTopColor(0.027, 0.024, 0.059);
+Window.SetBackgroundBottomColor(0.027, 0.024, 0.059);
+
+screen_x = Window.GetX();
+screen_y = Window.GetY();
+screen_width = Window.GetWidth();
+screen_height = Window.GetHeight();
+scale = screen_width / DESIGN_WIDTH;
+horizon_y = screen_y + screen_height * HORIZON / DESIGN_HEIGHT;
+shutting_down = Plymouth.GetMode() == "shutdown";
+
+# Return the picture `name` at the size it has on this screen.
+fun picture(name) {
+    image = Image(name);
+    return image.Scale(Math.Int(image.GetWidth() * scale), Math.Int(image.GetHeight() * scale));
+}
+
+# Put `sprite` with its middle at the middle of the screen width, and its
+# middle at `center` (a share of the screen height).
+fun place(sprite, image, center, z) {
+    sprite.SetPosition(screen_x + (screen_width - image.GetWidth()) / 2,
+                       screen_y + screen_height * center - image.GetHeight() / 2, z);
+}
+
+# The floor is in front of the sun, so the sun comes up from behind it.
+floor_image = Image("floor.png").Scale(screen_width, Math.Int(screen_y + screen_height - horizon_y) + 1);
+floor_sprite = Sprite(floor_image);
+floor_sprite.SetPosition(screen_x, horizon_y, 20);
+
+sun_image = picture("sun.png");
+sun_sprite = Sprite(sun_image);
+sun_x = screen_x + (screen_width - sun_image.GetWidth()) / 2;
+
+logo_image = picture("logo.png");
+logo_sprite = Sprite(logo_image);
+place(logo_sprite, logo_image, LOGO_CENTER, 30);
+
+loading_image = picture("loading.png");
+loading_sprite = Sprite(loading_image);
+place(loading_sprite, loading_image, LOADING_CENTER, 40);
+
+block_on_image = picture("block-on.png");
+block_off_image = picture("block-off.png");
+row_width = (BLOCK_COUNT * BLOCK_SIZE + (BLOCK_COUNT - 1) * BLOCK_GAP) * scale;
+for (i = 0; i < BLOCK_COUNT; i++) {
+    blocks[i] = Sprite(block_off_image);
+    blocks[i].SetPosition(screen_x + (screen_width - row_width) / 2 + i * (BLOCK_SIZE + BLOCK_GAP) * scale,
+                          screen_y + screen_height * BLOCKS_CENTER - BLOCK_SIZE * scale / 2, 40);
+}
+if (shutting_down) {
+    loading_sprite.SetOpacity(0);
+    for (i = 0; i < BLOCK_COUNT; i++) blocks[i].SetOpacity(0);
+}
+
+frame = 0;
+
+# Draw one frame: move the sun, blink the loading line, step the blocks.
+fun refresh() {
+    frame++;
+    seconds = frame / FRAMES_PER_SECOND;
+
+    part = seconds / RISE_SECONDS;
+    if (part > 1) part = 1;
+    part = 1 - (1 - part) * (1 - part);      # Fast at first, slow at the end.
+    if (shutting_down) part = 1 - part;
+    sun_sprite.SetPosition(sun_x, horizon_y - sun_image.GetHeight() * part, 10);
+
+    if (shutting_down) return;
+    loading_sprite.SetOpacity(1 - Math.Int(seconds / BLINK_SECONDS) % 2);
+    lit = Math.Int(seconds / BLOCK_SECONDS) % (BLOCK_COUNT + 1);
+    for (i = 0; i < BLOCK_COUNT; i++) {
+        if (i < lit) blocks[i].SetImage(block_on_image);
+        else blocks[i].SetImage(block_off_image);
+    }
+}
+
+Plymouth.SetRefreshFunction(refresh);
