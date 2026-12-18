@@ -85,7 +85,7 @@
   const main = {
     tempo: 120,
     rows: 3,
-    trim: 1.6,
+    trim: 1.3,
     instruments: {
       lead: { wave: 'pulse25', volume: 0.85, decay: 0.25, sustain: 0.72, release: 0.06, vibrato: [0.18, 5.5], vibratoDelay: 0.22 },
       bass: { wave: 'triangle', volume: 0.6, decay: 0.2, sustain: 0.55, release: 0.04 },
@@ -380,19 +380,22 @@
         { wave: 'pulse50', note: 'F5', length: 0.04 },
         { wave: 'pulse50', note: 'F6', length: 0.1, decay: 0.1, sustain: 0.2 },
       ] },
-      // A player jumps: a quick lift, F4 to F5. Player 2 plays { pitch: 5 } (Bb).
-      jump: { level: 'action', trim: 2.5, vary: 0.15, wave: 'pulse25', note: 'F4', slide: 12, length: 0.12, decay: 0.12, sustain: 0.35 },
+      // A player jumps: a quick lift, F5 to F6, in the register of the other games' jumps (above the
+      // lead, so it is heard on small speakers). Player 2 plays { pitch: 5 } (Bb).
+      jump: { level: 'action', trim: 1.8, vary: 0.15, wave: 'pulse25', note: 'F5', slide: 12, length: 0.12, decay: 0.12, sustain: 0.35 },
       // A player's feet touch the moon again: a soft, low puff.
       touchdown: { level: 'ui', trim: 5, vary: 0.3, parts: [
         { wave: 'triangle', note: 'C4', slide: -12, length: 0.08, decay: 0.08, sustain: 0 },
         { wave: 'noise', note: 'G5', at: 0, volume: 0.5, length: 0.06, decay: 0.06, sustain: 0 },
       ] },
       // A player touches the ball: a round "bloop" on F5, above most of the
-      // lead's held notes. The game sets pitch from the speed of the hit: a
+      // lead's held notes, with a click at the touch. The game sets pitch from the speed of the hit: a
       // soft touch is low (C5), a hard one high (C6).
-      hit: { level: 'action', trim: 1.5, vary: 0.2, parts: [
+      hit: { level: 'action', trim: 1.3, vary: 0.2, parts: [
         { wave: 'pulse50', note: 'F5', slide: 7, slideTime: 0.05, length: 0.11, decay: 0.11, sustain: 0.2 },
         { wave: 'triangle', note: 'F4', at: 0, slide: -7, length: 0.08, decay: 0.08, sustain: 0 },
+        // A short bright click at the touch, so that the hit is heard over the lead (1 to 4 kHz).
+        { wave: 'noise', note: 'C7', at: 0, volume: 0.35, length: 0.012, decay: 0.012, sustain: 0 },
       ] },
       // A hard hit (a spike): a crack of noise over a rising tone. With a medium
       // hitstop and a shake. The rising tone starts 15 ms after the crack and the

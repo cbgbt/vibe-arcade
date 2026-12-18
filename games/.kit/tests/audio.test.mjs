@@ -29,28 +29,36 @@ test('note names give equal-tempered frequencies', () => {
   assert.equal(sound.noteFrequency('H4'), null);
 });
 
+/** Return the gates (in rows) of the first event of each row of channel `c`, or null for a row with no attack. */
+function gates(song, c) {
+  return Array.from(song.events[c], (list) => list && Math.round(list[0].gate / song.rowSeconds[0] * 1000) / 1000);
+}
+
 test('a note sounds until the next note or "-" in its channel, and across the loop', () => {
   const sound = soundOf();
   sound.define({ songs: { s: song() } });
-  const { events, rowSeconds, length, loopRow } = sound.library.songs.s;
-  assert.equal(rowSeconds, 60 / 120 / 4);
-  assert.equal(length, 8);
-  assert.equal(loopRow, 0);
-  assert.deepEqual(Array.from(events[0], (e) => e && e.gate), [3, null, null, null, 2, null, 2, null]);
-  assert.deepEqual(Array.from(events[1], (e) => e && e.gate), [2, null, 2, null, 2, null, 2, null]);
+  const s = sound.library.songs.s;
+  assert.equal(s.rowSeconds[0], 60 / 120 / 4);
+  assert.equal(s.length, 8);
+  assert.equal(s.loopRow, 0);
+  assert.equal(s.beats, 2);
+  assert.deepEqual(gates(s, 0), [3, null, null, null, 2, null, 2, null]);
+  assert.deepEqual(gates(s, 1), [2, null, 2, null, 2, null, 2, null]);
 });
 
 test('a song that plays once ends its last note at the end of the song', () => {
   const sound = soundOf();
   sound.define({ songs: { s: song({ loop: null }) } });
-  assert.equal(sound.library.songs.s.events[0][6].gate, 2);
+  assert.equal(gates(sound.library.songs.s, 0)[6], 2);
   assert.equal(sound.library.songs.s.loopSeconds, 0);
 });
 
 test('a slide in a pattern goes over one row', () => {
   const sound = soundOf();
   sound.define({ songs: { s: song({ patterns: { a: { lead: 'C4>G4 . . .' } } }) } });
-  assert.ok(Math.abs(sound.library.songs.s.events[0][0].slide - 7) < 1e-9);
+  const event = sound.library.songs.s.events[0][0][0];
+  assert.ok(Math.abs(event.slide - 7) < 1e-9);
+  assert.equal(event.slideTime, sound.library.songs.s.rowSeconds[0]);
 });
 
 test('the checks name the field that is wrong', () => {
@@ -58,13 +66,13 @@ test('the checks name the field that is wrong', () => {
   const fails = (data, pattern) => assert.throws(() => sound.define(data), pattern);
   fails({ effects: { e: { level: 'loud', wave: 'pulse25', note: 'A4', length: 0.1 } } }, /effects\.e\.level/);
   fails({ effects: { e: { level: 'ui', wave: 'pulse25', note: 'A4', length: 0.1, lenght: 1 } } }, /unknown field 'lenght'/);
-  fails({ effects: { e: { level: 'ui', wave: 'pulse25', note: 'A1', length: 0.1 } } }, /below A2/);
+  fails({ effects: { e: { level: 'ui', wave: 'pulse25', note: 'A1', length: 0.1 } } }, /below C2/);
   fails({ effects: { e: { level: 'ui', wave: 'pulse25', note: 'A3', slide: -13, length: 0.1 } } }, /below A2/);
   fails({ effects: { e: { level: 'ui', wave: 'pulse25', note: 'A4', length: 0.1, sustain: 0.5 } } }, /needs a decay/);
   fails({ effects: { e: { level: 'ui', wave: 'pulse25', note: 'A4' } } }, /needs a length/);
   fails({ effects: { e: { level: 'ui', trim: 20, wave: 'pulse25', note: 'A4', length: 0.1 } } }, /trim/);
   fails({ songs: { s: song({ patterns: { a: { lead: 'C4 .', drums: 'k . k' } } }) } }, /same number of rows/);
-  fails({ songs: { s: song({ patterns: { a: { lead: 'C4 X4' } } }) } }, /'X4' is not a note/);
+  fails({ songs: { s: song({ patterns: { a: { lead: 'C4 X4' } } }) } }, /'X4' is not/);
   fails({ songs: { s: song({ patterns: { a: { lead: 'G2 .' } } }) } }, /below A2/);
   fails({ songs: { s: song({ patterns: { a: { drums: 'C4 .' } } }) } }, /has no instrument/);
   fails({ songs: { s: song({ order: ['b'] }) } }, /pattern 'b'/);
@@ -107,7 +115,9 @@ test('docs/sound-and-feel.md has the numbers of the kit', () => {
     ['Limiter threshold', `${STANDARD.limiterThreshold} dBFS`],
     ['Worst-case limiter reduction', `${STANDARD.mixReduction} dB or less`],
     ['High-pass', `${STANDARD.highpass} Hz`],
-    ['Lowest note', `${STANDARD.lowestNote} (110 Hz)`],
+    ['Lowest note', `${STANDARD.lowestNote} (110 Hz); ${STANDARD.floorNote} (65 Hz) for a wave with ${STANDARD.floorShare * 100} % or less of its energy in the fundamental`],
+    ['Mono sum', `${STANDARD.monoLoss} dB lost at most`],
+    ['Tick of sound design', `${Math.round(Kit.sound.TICK * 1e5) / 100} ms (180 a second)`],
     ['Sub-bass', `${STANDARD.music.subBass} dB or lower`],
     ['Song loop', `${STANDARD.loop.min} to ${STANDARD.loop.max} s`],
     ['Channels in a song', `${STANDARD.maxChannels} or fewer`],

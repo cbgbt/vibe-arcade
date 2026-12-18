@@ -38,9 +38,12 @@ need Playwright with Chromium; each tool says what to set when it is absent.
 | `just build` | Makes `out/gamepi.img`. The first build downloads the OS and installs packages (some minutes). Later builds take seconds. |
 | `just flash /dev/sdX` | Erases the card, writes the image, checks it, and adds the site settings. |
 | `just usb /run/media/$USER/DRIVE` | Puts `games/` on a USB drive as `arcade-games/`. |
-| `just check` | Examines the games against the standard, tests the game kit, and examines all scripts for syntax errors. |
+| `just check` | Examines the games against the standard, tests the game kit and the games, and examines all scripts for syntax errors. |
+| `just check-slow` | Runs the slow tests of the games (about 50 s): for example, that each course of Rooftop Dash can be run. |
 | `just kit` | Copies the shared game code from `games/.kit/` into each game. |
-| `just measure-audio` | Measures the music and effects of each game against the sound standard. |
+| `just measure-audio` | Measures the music and effects of each game and the menu's effects against the sound standard. |
+| `just render-audio` | Writes the songs of each game (and with `--effects`, each effect) to WAV files in `out/audio/`, through the real mixer, to listen to them. |
+| `just smoke` | Opens each game in Chromium and Firefox, joins by keyboard, and checks that the round starts with no error. It needs Playwright with both browsers, so `just check` does not run it. |
 | `just card-games /dev/sdX` | Puts `games/` on a kiosk card that is in this computer. No new flash. |
 | `just push-games gamepi.local` | Puts `games/` on a Pi that is on the network, through SSH. |
 | `just dev` | Runs the menu and the games on this computer at <http://localhost:8080/>. |

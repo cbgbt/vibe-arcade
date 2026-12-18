@@ -74,7 +74,9 @@ const DUST_COLOR = '#d9d4e6';
 const HOME_X = [80, 240];
 const EARTH_X = 296;
 const EARTH_Y = 30;
-const KICKOFF_SECONDS = Kit.sound.library.songs.kickoff.seconds;  // The first serve drops when the jingle ends.
+const KICKOFF_SONG = Kit.sound.library.songs.kickoff;
+const KICKOFF_BEATS = KICKOFF_SONG.length / KICKOFF_SONG.rows;   // The first serve drops when the jingle ends...
+const KICKOFF_SECONDS = KICKOFF_SONG.seconds;                     // ...on the first beat of the main song.
 
 const ctx = Kit.screen();
 const fx = Kit.effects();
@@ -95,6 +97,7 @@ let server = 0;
 let wait = 0;           // Time left in the serve hold or the pause after a point.
 let serveHold = 0;      // The length of this serve's hold.
 let kickoff = false;    // True while the first serve of a match waits for the kickoff jingle.
+let mainQueued = false; // The main song is on the clock for the end of the kickoff jingle.
 let matchPoint = false; // True from the point that puts a side one point from the win.
 let overFor = 0;
 let clock = 0;
@@ -120,6 +123,7 @@ function startMatch(humans) {
   Kit.music.intensity(0);
   Kit.music.play('kickoff');
   kickoff = true;
+  mainQueued = false;
   serve(Math.random() < 0.5 ? 0 : 1, KICKOFF_SECONDS);
 }
 
@@ -128,7 +132,7 @@ function serve(side, hold) {
   server = side;
   ball = { x: HOME_X[side], y: GROUND_Y - PLAYER_RADIUS - SERVE_HEIGHT, vx: 0, vy: 0, flight: ball.flight + 1, bounces: 0 };
   Kit.feel.mark(ball);
-  squashNow(ballSquash, 0);
+  ballSquash.hit(0);
   wait = hold;
   serveHold = hold;
   mode = 'serve';
@@ -136,18 +140,42 @@ function serve(side, hold) {
   if (matchPoint && !kickoff) Kit.sound.play('matchPoint');
 }
 
-/** Do one step of the serve hold: the ready tick, then the drop. */
+/**
+ * Do one step of the serve hold: the ready tick, then the drop. The first
+ * serve of a match drops on the song clock: one beat before the end of the
+ * kickoff jingle, the main song and the serve sound go on the clock for its
+ * end, and the ball drops when the main song starts.
+ */
 function updateServe(dt) {
+  if (kickoff) {
+    updateKickoff();
+    return;
+  }
   const before = wait;
   wait -= dt;
-  if (!kickoff && before > SERVE_CUE_SECONDS && wait <= SERVE_CUE_SECONDS) Kit.sound.play('count');
+  if (before > SERVE_CUE_SECONDS && wait <= SERVE_CUE_SECONDS) Kit.sound.play('count');
   if (wait > 0) return;
   mode = 'rally';
   Kit.sound.play('serve');
-  if (kickoff) {
+}
+
+/** Do one step of the first serve of a match, on the beat of the kickoff jingle. */
+function updateKickoff() {
+  const beat = Kit.music.beat;
+  if (beat === null) return;
+  const main = Kit.music.playing === 'main';
+  const beatsLeft = main ? -beat : KICKOFF_BEATS - beat;
+  wait = Math.max(0, (beatsLeft / KICKOFF_BEATS) * KICKOFF_SECONDS);
+  if (!mainQueued && !main && beat >= KICKOFF_BEATS - 1) {
+    mainQueued = true;
+    Kit.music.play('main', { quantize: KICKOFF_BEATS, fade: 0 });
+    Kit.sound.play('serve', { quantize: KICKOFF_BEATS });
+  }
+  if (main && beat >= 0) {
+    mode = 'rally';
     kickoff = false;
-    Kit.music.play('main');
-    fx.pop('GO!', ball.x, ball.y - 18, '#ffffff');
+    wait = 0;
+    fx.pop('GO!', ball.x, ball.y - 18, '#ffffff', { scale: 2 });
   }
 }
 
@@ -221,6 +249,8 @@ function updatePlayer(player, dt, idle = false) {
   const move = idle ? { x: 0, jump: false, hold: false } : player.human ? humanMove(player) : robotMove(player, dt);
   const low = player.side === 0 ? PLAYER_RADIUS : NET_X + NET_HALF_WIDTH + PLAYER_RADIUS;
   const high = player.side === 0 ? NET_X - NET_HALF_WIDTH - PLAYER_RADIUS : Kit.WIDTH - PLAYER_RADIUS;
+  // Before the move, so that a press on the ground moves the player in this step.
+  if (player.jumper.update(dt, player.grounded, move.jump)) takeOff(player);
   const lastX = player.x;
   player.x = Kit.feel.clamp(player.x + move.x * PLAYER_SPEED * dt, low, high);
   player.vx = (player.x - lastX) / dt;
@@ -229,33 +259,28 @@ function updatePlayer(player, dt, idle = false) {
   player.vy += PLAYER_GRAVITY * dt;
   player.y += player.vy * dt;
   if (player.y >= GROUND_Y) {
-    if (!player.grounded) land(player);
+    const landing = !player.grounded;
+    if (landing) land(player);
     player.y = GROUND_Y;
     player.vy = 0;
     player.grounded = true;
-  }
-  // After the landing, so that a buffered jump starts in the step the feet land.
-  if (player.jumper.update(dt, player.grounded, move.jump)) {
-    player.vy = -PLAYER_JUMP;
-    player.grounded = false;
-    squashNow(player.shape, JUMP_STRETCH);
-    Kit.sound.play('jump', { pitch: JUMP_PITCH[player.side] });
+    // A press that waits in the jump buffer jumps in the step the feet land.
+    if (landing && player.jumper.landed()) takeOff(player);
   }
 }
 
-/**
- * Squash (positive) or stretch (negative) a shape now. The shape shows at
- * once, so that the picture that a hitstop holds is the squashed one.
- */
-function squashNow(shape, amount) {
-  shape.hit(amount);
-  shape.update(0);
+/** A player's jump starts: up, stretched, with its sound. */
+function takeOff(player) {
+  player.vy = -PLAYER_JUMP;
+  player.grounded = false;
+  player.shape.hit(JUMP_STRETCH);
+  Kit.sound.play('jump', { pitch: JUMP_PITCH[player.side] });
 }
 
 /** A player's feet touch the moon: squash by the fall speed, a puff of dust, a soft sound. */
 function land(player) {
   const t = Kit.feel.clamp(player.vy / PLAYER_JUMP, 0, 1);
-  squashNow(player.shape, Kit.feel.lerp(LAND_SQUASH_MIN, LAND_SQUASH_MAX, t));
+  player.shape.hit(Kit.feel.lerp(LAND_SQUASH_MIN, LAND_SQUASH_MAX, t));
   fx.burst(player.x - PLAYER_RADIUS + 3, GROUND_Y - 1, DUST_COLOR, 3, 30);
   fx.burst(player.x + PLAYER_RADIUS - 3, GROUND_Y - 1, DUST_COLOR, 3, 30);
   Kit.sound.play('touchdown', { pitch: SIDE_PITCH[player.side] });
@@ -306,14 +331,14 @@ function hitBall(player, closing) {
     fx.shake(SPIKE_SHAKE);
     fx.burst(ball.x, ball.y, color, 10, 70);
     fx.burst(ball.x, ball.y, '#ffffff', 4, 50);
-    squashNow(ballSquash, SPIKE_SQUASH);
+    ballSquash.hit(SPIKE_SQUASH);
     Kit.sound.play('spike', { pitch: SIDE_PITCH[player.side] + Kit.feel.clamp((closing - SPIKE_SPEED) / 20, 0, 3) });
     return;
   }
   const t = Kit.feel.clamp(closing / SPIKE_SPEED, 0, 1);
   if (closing >= SOFT_HIT_SPEED) stop.start(Kit.feel.FEEL.hitstop.light);
   fx.burst(ball.x, ball.y, color, closing >= SOFT_HIT_SPEED ? 6 : 3, 40);
-  squashNow(ballSquash, closing >= SOFT_HIT_SPEED ? HIT_SQUASH : SOFT_SQUASH);
+  ballSquash.hit(closing >= SOFT_HIT_SPEED ? HIT_SQUASH : SOFT_SQUASH);
   Kit.sound.play('hit', { pitch: SIDE_PITCH[player.side] + Kit.feel.lerp(HIT_PITCH_LOW, HIT_PITCH_HIGH, t) });
 }
 
@@ -337,7 +362,7 @@ function moveBall(dt) {
     ball.flight += 1;
     Kit.sound.play('wall');
   } else if (bounceOffCircle(NET_X, NET_TOP, NET_HALF_WIDTH, 0, 0, 0) !== null) {
-    squashNow(ballSquash, NET_SQUASH);
+    ballSquash.hit(NET_SQUASH);
     Kit.sound.play('net');
   } else if (wallHit) {
     ball.flight += 1;
@@ -377,7 +402,7 @@ function updateLooseBall(dt) {
     ball.bounces = -1;
     return;
   }
-  squashNow(ballSquash, GROUND_SQUASH * 0.5);
+  ballSquash.hit(GROUND_SQUASH * 0.5);
   fx.burst(ball.x, GROUND_Y - 1, DUST_COLOR, 4, 35);
   Kit.sound.play('bounce', { pitch: BOUNCE_PITCH_STEP * ball.bounces });
 }
@@ -392,7 +417,7 @@ function pointFor(side) {
   ball.vy = -Math.abs(ball.vy) * LOOSE_BOUNCE;
   ball.vx *= LOOSE_FRICTION;
   ball.flight += 1;
-  squashNow(ballSquash, GROUND_SQUASH);
+  ballSquash.hit(GROUND_SQUASH);
   fx.burst(ball.x, GROUND_Y - 1, DUST_COLOR, 18, 80);
   fx.burst(ball.x, GROUND_Y - 1, '#8f8aa3', 8, 50);
   fx.pop('POINT!', HOME_X[side], 70, SIDE_COLORS[side]);
@@ -640,7 +665,7 @@ function drawHud() {
   Kit.text(ctx, urgent ? 'MATCH POINT' : `FIRST TO ${WIN_POINTS}`, NET_X, 8, { color: urgent ? '#ffffff' : '#9aa0bd', align: 'center' });
 }
 
-/** Draw the ready screen: the name, how to play, and the lobby on a dark plate. */
+/** Draw the ready screen: the name, how to play, and the lobby (on the kit's dark plate). */
 function drawReady() {
   const LOBBY_Y = 100;
   const bob = Math.round(Math.sin(clock * 2.5) * 2);
@@ -653,11 +678,6 @@ function drawReady() {
   lines.forEach((line, index) => {
     Kit.text(ctx, line, Kit.WIDTH / 2, 78 + index * 10, { color: '#e6e0ff', align: 'center', shadow: '#000' });
   });
-  // The lobby reaches below the horizon: a plate keeps its text readable on the grey ground.
-  ctx.fillStyle = 'rgb(7 6 26 / 85%)';
-  ctx.fillRect(84, LOBBY_Y - 1, 152, 68);
-  ctx.fillStyle = '#3a2470';
-  ctx.fillRect(84, LOBBY_Y + 66, 152, 1);
   Kit.drawLobby(ctx, lobby, LOBBY_Y);
 }
 

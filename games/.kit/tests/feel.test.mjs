@@ -137,3 +137,49 @@ test('each easing goes from 0 to 1', () => {
     assert.ok(Math.abs(ease(1) - 1) < 1e-9, `${name}(1)`);
   }
 });
+
+test('a buffered press jumps in the landing step: landed() after the move, up to 7 steps (120 ms) early', () => {
+  const feel = feelOf();
+  for (let early = 0; early <= 9; early++) {
+    const jump = feel.jump();
+    let jumpedAt = -1;
+    // The body is in the air; it lands in step 20 (after the move of that step).
+    for (let step = 0; step < 30 && jumpedAt < 0; step++) {
+      if (jump.update(STEP, step > 20, step === 20 - early)) jumpedAt = step;
+      if (step === 20 && jump.landed()) jumpedAt = step;
+    }
+    assert.equal(jumpedAt, early <= 7 ? 20 : -1, `press ${early} steps before the landing`);
+  }
+});
+
+test('buffered tells that a press waits; landed() without a press does nothing; one press is one jump', () => {
+  const feel = feelOf();
+  const jump = feel.jump();
+  jump.update(STEP, false, false);
+  jump.update(STEP, false, false);      // In the air, past coyote time? No: never on the ground.
+  assert.equal(jump.buffered, false);
+  assert.equal(jump.landed(), false);
+  jump.update(STEP, false, true);
+  assert.equal(jump.buffered, true);
+  assert.equal(jump.landed(), true);
+  assert.equal(jump.buffered, false);
+  assert.equal(jump.update(STEP, true, false), false, 'no second jump from the same press');
+});
+
+test('squash changes the shape at once, before the next step', () => {
+  const feel = feelOf();
+  const squash = feel.squash();
+  squash.hit(0.3);
+  assert.ok(Math.abs(squash.x - 1.3) < 1e-9);
+  assert.ok(Math.abs(squash.x * squash.y - 1) < 1e-9);
+});
+
+test('the flash draws in screen space, so a shake does not leave a strip uncovered', () => {
+  const feel = feelOf();
+  const flash = feel.flash();
+  const calls = [];
+  const ctx = { save() {}, restore() {}, setTransform: (...m) => calls.push(['transform', ...m]), fillRect: (...r) => calls.push(['rect', ...r]), set globalAlpha(v) {}, set fillStyle(v) {} };
+  flash.start('#fff');
+  flash.draw(ctx, 320, 180);
+  assert.deepEqual(calls, [['transform', 1, 0, 0, 1, 0, 0], ['rect', 0, 0, 320, 180]]);
+});

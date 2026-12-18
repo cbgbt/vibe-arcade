@@ -6,9 +6,9 @@
 // The music follows the game: the lobby song on the ready screen, a
 // countdown song under "3 2 1", the main song for the round (its climax
 // comes in the last 10 seconds), and a jingle for the result. The main song
-// is at 120 beats a minute, so each second of the round clock is a beat; the
-// round starts AUDIO_LEAD_STEPS after the song, so the ticks of the last seconds
-// and the whistle at 0 fall on the beats.
+// is at 120 beats a minute, so each second of the round clock is two beats.
+// The round clock is the song clock (Kit.music.beat): the count, the ticks of
+// the last seconds and the chime at 0 are put on the clock on their beats.
 
 const ROUND_SECONDS = 60;
 const DEMO_ROUND_SECONDS = 30;
@@ -16,8 +16,7 @@ const LAST_SECONDS = 10;            // The clock is red and ticks in this part, 
 const LAST_TICK_PITCH = 7;          // Semitones up of the tick in the last 3 seconds.
 const LAST_TICK_FROM = 3;
 const COUNT_SECONDS = 3;            // The countdown before a round: one number each second.
-const STEPS_PER_SECOND = Math.round(1 / Kit.STEP);
-const AUDIO_LEAD_STEPS = 3;         // A song starts 0.05 s after Kit.music.play() (the kit's START_DELAY).
+const BEATS_PER_SECOND = 2;         // The songs are at 120 beats a minute.
 const GO_SECONDS = 0.6;             // "GO!" shows this long at the start of a round.
 const RESULT_DELAY = 0.6;           // s from "TIME!" to the result and its jingle.
 const LOBBY_SONG_DELAY = 4;         // s from "TIME!" to the lobby song on the end screen, after the jingle.
@@ -100,9 +99,12 @@ const backdropStars = Array.from({ length: 46 }, () => (
 let mode = 'ready';     // ready | count | play | over
 let bots = [];
 let items = [];
-let roundSteps = 0;     // Steps of the round. The clock counts in whole steps, so it stays on the beat.
-let elapsed = 0;        // Seconds of the round: roundSteps in seconds.
-let countSteps = 0;     // Steps of the countdown.
+let elapsed = 0;        // Seconds of the round, from the beat of the main song.
+let countCue = 0;       // The next beat of the countdown song that gets a count sound.
+let mainQueued = false; // The main song is on the clock for the end of the countdown.
+let warnCue = 0;        // The next beat of the main song that gets a tick of the last seconds.
+let lastSecond = 0;     // The whole second of the clock that was shown last.
+let timeupQueued = false;
 let roundSeconds = ROUND_SECONDS;
 let spawnIn = 0;
 let ending = false;     // The time is over; the round ends when the hitstop is done.
@@ -141,8 +143,11 @@ function placeBots(playing) {
   items = [];
   fx.clear();
   roundSeconds = Kit.attract ? DEMO_ROUND_SECONDS : ROUND_SECONDS;
-  roundSteps = 0;
   elapsed = 0;
+  warnCue = (roundSeconds - LAST_SECONDS) * BEATS_PER_SECOND;
+  lastSecond = roundSeconds;
+  timeupQueued = false;
+  mainQueued = false;
   clockBump = 0;
   ending = false;
 }
@@ -151,33 +156,43 @@ function placeBots(playing) {
 function enterCount(playing) {
   placeBots(playing);
   mode = 'count';
-  countSteps = 0;
   Kit.music.play('countdown', { fade: 0.1 });
+  Kit.sound.play('count', { quantize: BEATS_PER_SECOND });   // On the first beat of the countdown song.
+  countCue = BEATS_PER_SECOND;
 }
 
 /** Start the round: the clock runs and items fall. */
 function startPlay() {
   mode = 'play';
-  roundSteps = 0;
   elapsed = 0;
   spawnIn = 0.5;
-  Kit.sound.play('go');
 }
 
 /**
- * Do one step of the countdown: a count on each beat of the countdown song,
- * then the main song, then the round AUDIO_LEAD_STEPS later, on its first beat.
+ * Do one step of the countdown. One beat before each second of the
+ * countdown song, the count sound goes on the clock for that second; one
+ * beat before its end, the main song and the "go" sound go on the clock for
+ * the end. The round starts when the main song does.
  */
 function updateCount(dt) {
-  countSteps += 1;
-  const beat = countSteps - AUDIO_LEAD_STEPS;
-  if (beat >= 0 && beat % STEPS_PER_SECOND === 0 && beat < COUNT_SECONDS * STEPS_PER_SECOND) Kit.sound.play('count');
-  if (countSteps === COUNT_SECONDS * STEPS_PER_SECOND) {
-    Kit.music.intensity(0);
-    Kit.music.play('main', { fade: 0.05 });
-  }
   updateBots(dt);
-  if (beat === COUNT_SECONDS * STEPS_PER_SECOND) startPlay();
+  const beat = Kit.music.beat;
+  if (beat === null) return;
+  if (Kit.music.playing === 'main') {
+    if (beat >= 0) startPlay();
+    return;
+  }
+  const end = COUNT_SECONDS * BEATS_PER_SECOND;
+  if (countCue < end && beat >= countCue - 1) {
+    Kit.sound.play('count', { quantize: BEATS_PER_SECOND });
+    countCue += BEATS_PER_SECOND;
+  }
+  if (!mainQueued && beat >= end - 1) {
+    mainQueued = true;
+    Kit.music.intensity(0);
+    Kit.music.play('main', { quantize: BEATS_PER_SECOND, fade: 0.05 });
+    Kit.sound.play('go', { quantize: BEATS_PER_SECOND });
+  }
 }
 
 /** Return the value between the two numbers of `range` for this moment of the round. */
@@ -303,7 +318,6 @@ function hitByRock(bot, item) {
   const fastest = FALL_SPEED[1] * FALL_SPREAD[1];
   const slowest = FALL_SPEED[0] * FALL_SPREAD[0];
   const force = Kit.feel.clamp((item.speed - slowest) / (fastest - slowest), 0, 1);
-  const { light, medium } = Kit.feel.FEEL.hitstop;
   bot.score = Math.max(0, bot.score - ROCK_COST);
   bot.bump = BUMP_SECONDS;
   bot.stun = STUN_SECONDS;
@@ -312,7 +326,7 @@ function hitByRock(bot, item) {
   bot.streak = 0;
   bot.streakFor = 0;
   bot.squash.hit(SQUASH.rock);
-  stop.start(Kit.feel.lerp(light, medium, force));
+  stop.start(Kit.feel.FEEL.hitstop.medium);   // A hit that hurts: the medium tier, as each impact on the cabinet.
   fx.shake(Kit.feel.lerp(ROCK_SHAKE[0], ROCK_SHAKE[1], force));
   fx.burst(x, BOT_Y, KINDS.rock.color, 14, 90);
   fx.pop(`-${ROCK_COST}`, x, BOT_Y - DIZZY_LIFT - 14, '#ff5a5a');   // Above the turning stars.
@@ -357,20 +371,36 @@ function updateItems(dt) {
 }
 
 /**
- * Do one step of the round clock. It runs also in a hitstop, as the music
- * does, so that each whole second stays on a beat of the main song.
+ * Do one step of the round clock. The clock is the beat of the main song, so
+ * it runs on in a hitstop, as the music does. Each tick of the last seconds,
+ * and the chime at 0, go on the clock one beat before their second, so that
+ * they sound on its beat.
  */
 function updateClock() {
-  roundSteps += 1;
-  elapsed = roundSteps / STEPS_PER_SECOND;
-  const stepsLeft = roundSeconds * STEPS_PER_SECOND - roundSteps;
-  const second = stepsLeft / STEPS_PER_SECOND;
-  if (stepsLeft % STEPS_PER_SECOND === 0 && second >= 1 && second <= LAST_SECONDS && !Kit.attract) {
-    if (second === LAST_SECONDS) Kit.music.intensity(1);
-    Kit.sound.play('warn', { pitch: second <= LAST_TICK_FROM ? LAST_TICK_PITCH : 0 });
-    clockBump = BUMP_SECONDS;
+  const beat = Kit.music.playing === 'main' ? Kit.music.beat : null;
+  if (beat === null) return;
+  elapsed = Math.max(0, beat / BEATS_PER_SECOND);
+  const roundBeats = roundSeconds * BEATS_PER_SECOND;
+  if (!Kit.attract) {
+    if (warnCue < roundBeats && beat >= warnCue - 1) {
+      const secondsLeft = (roundBeats - warnCue) / BEATS_PER_SECOND;
+      Kit.sound.play('warn', { quantize: BEATS_PER_SECOND, pitch: secondsLeft <= LAST_TICK_FROM ? LAST_TICK_PITCH : 0 });
+      warnCue += BEATS_PER_SECOND;
+    }
+    if (!timeupQueued && beat >= roundBeats - 1) {
+      timeupQueued = true;
+      Kit.sound.play('timeup', { quantize: BEATS_PER_SECOND });
+    }
   }
-  if (stepsLeft <= 0) timeUp();
+  const second = Math.ceil(timeLeft());
+  if (second !== lastSecond) {
+    lastSecond = second;
+    if (second <= LAST_SECONDS && second >= 1 && !Kit.attract) {
+      if (second === LAST_SECONDS) Kit.music.intensity(1);
+      clockBump = BUMP_SECONDS;
+    }
+  }
+  if (beat >= roundBeats) timeUp();
 }
 
 /** Do one step of the world of a round: new items, the bots, the items. */
@@ -390,7 +420,7 @@ function timeUp() {
   stop.start(Kit.feel.FEEL.hitstop.heavy);
   fx.flash('#fff');
   Kit.music.stop(0.08);
-  Kit.sound.play('timeup');
+  if (!timeupQueued) Kit.sound.play('timeup');   // The chime is on the clock already, unless the page was too slow.
 }
 
 /** Show the end screen: what still falls turns to sparks, and the bots stand still. */
@@ -435,9 +465,10 @@ function updateOver(dt) {
   }
 }
 
-/** Start a demo round at once: two bots, no countdown. */
+/** Start a demo round at once: two bots, no countdown. The main song is silent in a demo, but its clock runs. */
 function placeBotsAndPlay() {
   placeBots([true, true]);
+  Kit.music.play('main', { fade: 0 });
   startPlay();
 }
 
@@ -488,27 +519,11 @@ function drawBackdrop() {
   ctx.fillRect(0, GROUND_Y, Kit.WIDTH, 1);
 }
 
-/**
- * Draw a sprite scaled by (sx, sy) around the middle of its bottom edge at
- * (centerX, bottom). Each sprite pixel is a whole number of game pixels, so
- * the edges stay sharp.
- */
+/** Draw a sprite scaled by (sx, sy) around the middle of its bottom edge at (centerX, bottom). */
 function drawScaled(rows, palette, centerX, bottom, sx, sy) {
-  const width = SPRITE_SCALE * sx;
-  const height = SPRITE_SCALE * sy;
-  const columns = rows[0].length;
-  rows.forEach((row, r) => {
-    const top = Math.round(bottom - (rows.length - r) * height);
-    const next = Math.round(bottom - (rows.length - r - 1) * height);
-    for (let c = 0; c < columns; c++) {
-      const color = palette[row[c]];
-      if (!color) continue;
-      const left = Math.round(centerX + (c - columns / 2) * width);
-      const right = Math.round(centerX + (c + 1 - columns / 2) * width);
-      ctx.fillStyle = color;
-      ctx.fillRect(left, top, right - left, next - top);
-    }
-  });
+  const width = rows[0].length * SPRITE_SCALE * sx;
+  const height = rows.length * SPRITE_SCALE * sy;
+  Kit.sprite(ctx, rows, palette, centerX - width / 2, bottom - height, [SPRITE_SCALE * sx, SPRITE_SCALE * sy]);
 }
 
 /** Draw a small plus-shaped star of 5 pixels at (x, y). */
@@ -546,15 +561,25 @@ function bumpLift(bump) {
   return Math.round(BUMP_PIXELS * Kit.feel.ease.outQuad(bump / BUMP_SECONDS));
 }
 
+/** Draw a dark plate behind a HUD text of `width` at (x, y) with `align`, so that falling items do not cut it. */
+function hudPlate(x, y, width, align) {
+  const left = align === 'right' ? x - width : align === 'center' ? x - width / 2 : x;
+  ctx.fillStyle = 'rgb(11 11 42 / 75%)';
+  ctx.fillRect(Math.round(left) - 3, y - 4, Math.round(width) + 6, 22);
+}
+
 /** Draw the scores and the clock. */
 function drawHud() {
   bots.forEach((bot) => {
     const right = bot.index === 1;
     const color = bot.bump > BUMP_SECONDS / 2 ? '#fff' : PLAYER_COLORS[bot.index];
-    Kit.text(ctx, `P${bot.index + 1} ${bot.score}`, right ? Kit.WIDTH - 8 : 8, 6 - bumpLift(bot.bump),
+    const label = `P${bot.index + 1} ${bot.score}`;
+    hudPlate(right ? Kit.WIDTH - 8 : 8, 6, Kit.textWidth(label, 2), right ? 'right' : 'left');
+    Kit.text(ctx, label, right ? Kit.WIDTH - 8 : 8, 6 - bumpLift(bot.bump),
       { color, scale: 2, align: right ? 'right' : 'left', shadow: '#000' });
   });
   const seconds = Math.max(0, Math.ceil(timeLeft()));
+  hudPlate(Kit.WIDTH / 2, 6, Kit.textWidth(seconds, 2), 'center');
   Kit.text(ctx, seconds, Kit.WIDTH / 2, 6 - bumpLift(clockBump),
     { color: seconds <= LAST_SECONDS ? '#ff5a5a' : '#fff', scale: 2, align: 'center', shadow: '#000' });
 }
@@ -563,7 +588,11 @@ function drawHud() {
 function drawCount() {
   let word = null;
   let age = 0;
-  const counted = (countSteps - AUDIO_LEAD_STEPS) / STEPS_PER_SECOND;
+  const beat = Kit.music.beat;
+  // The main song is the current song from the moment it is on the clock, one beat before the end of the count.
+  let counted = -1;
+  if (beat !== null && Kit.music.playing === 'countdown') counted = beat / BEATS_PER_SECOND;
+  else if (beat !== null && beat < 0) counted = COUNT_SECONDS + beat / BEATS_PER_SECOND;
   if (mode === 'count' && counted >= 0) {
     const index = Math.min(COUNT_SECONDS - 1, Math.floor(counted));
     word = String(COUNT_SECONDS - index);

@@ -187,12 +187,12 @@
         { wave: 'noise', note: 'C7', at: 0, volume: 0.3, length: 0.06, decay: 0.06, sustain: 0 },
       ] },
       // Feet on a roof after a jump: a soft, low thump.
-      land: { level: 'ui', trim: 4, vary: 0.2, parts: [
+      land: { level: 'ui', trim: 5.2, vary: 0.2, parts: [
         { wave: 'triangle', note: 'C#4', slide: -12, length: 0.08, decay: 0.08, sustain: 0 },
         { wave: 'noise', note: 'E6', at: 0, volume: 0.5, length: 0.05, decay: 0.05, sustain: 0 },
       ] },
-      // One footstep: a short, quiet tick in time with the run. Same effect for both feet, a step apart.
-      step: { level: 'ui', trim: 8.4, vary: 0.3, gap: 0.05, wave: 'noise', note: 'F6', length: 0.03, decay: 0.03, sustain: 0 },
+      // One footstep: a short, quiet tick in time with the run (texture: it repeats up to 10 times a second).
+      step: { level: 'texture', trim: 8.4, vary: 0.3, gap: 0.05, wave: 'noise', note: 'F6', length: 0.03, decay: 0.03, sustain: 0 },
       // A jump that only just clears a vent: a bright ping up a fifth.
       near: { level: 'action', trim: -1.5, parts: [
         { wave: 'pulse12', note: 'C#6', length: 0.05 },
@@ -222,8 +222,8 @@
         { wave: 'noise', note: 'C7', at: 0, length: 0.12, decay: 0.12, sustain: 0, volume: 0.8 },
         { wave: 'pulse50', note: 'F5', at: 0, slide: -12, length: 0.22, decay: 0.22, sustain: 0, volume: 0.6 },
       ] },
-      // The end screen goes back to the lobby.
-      menu: { level: 'ui', parts: [
+      // The end screen goes back to the lobby (the kit's 'select', in F# minor).
+      select: { level: 'ui', parts: [
         { wave: 'pulse25', note: 'C#6', length: 0.05 },
         { wave: 'pulse25', note: 'F#6', length: 0.08, decay: 0.08, sustain: 0 },
       ] },

@@ -1,6 +1,6 @@
 // feel.test.mjs: the feel windows of a runner in Rooftop Dash, step by step.
 //
-// Run: node --test games/rooftop-dash/tests/
+// Run: just check (feel.test.mjs) and just check-slow (course.slow.mjs)
 //
 // Each test builds a small flat world and drives Course.stepRunner() with
 // exact inputs: coyote time and the jump buffer of the standard, the short
@@ -61,7 +61,7 @@ test('coyote time: a press up to 100 ms after the feet leave the roof is a full 
   }
 });
 
-test('jump buffer: a press up to 120 ms before the feet land jumps in the first step on the roof', () => {
+test('jump buffer: a press up to 120 ms before the feet land jumps in the step they land', () => {
   const steps = Math.round(0.12 * 60);
   /**
    * Hop and press `early` steps before the first step on the roof; return the events of each step.
@@ -74,11 +74,12 @@ test('jump buffer: a press up to 120 ms before the feet land jumps in the first 
     for (let i = 0; i < 60; i++) trace.push(s.step({ press: early !== null && i === LANDED - early }));
     return trace;
   };
-  // The kit's jump control reads the feet at the start of a step: the first step that starts on the roof.
-  const LANDED = hop(null).findIndex((events) => events.includes('land')) + 1;
+  // The landing step: the kit's jump control starts a buffered jump in it (Kit.feel.jump().landed()).
+  const LANDED = hop(null).findIndex((events) => events.includes('land'));
   for (let early = 1; early <= steps + 2; early++) {
     const events = hop(early)[LANDED];
-    assert.deepEqual(events.includes('jump'), early <= steps, `press ${early} steps before the feet are on the roof: ${events}`);
+    assert.deepEqual(events.includes('jump'), early <= steps, `press ${early} steps before the feet land: ${events}`);
+    if (early <= steps) assert.deepEqual(events.slice(-2), ['land', 'jump'], 'the landing and the jump are in one step');
   }
 });
 

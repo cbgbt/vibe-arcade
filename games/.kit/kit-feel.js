@@ -180,10 +180,14 @@
         left = Math.max(0, left - dt);
         since += dt;
       },
-      /** Draw the flash over a screen of `width` x `height`. */
+      /**
+       * Draw the flash over a screen of `width` x `height`. It draws in screen
+       * space, so that it covers the whole screen also while the world shakes.
+       */
       draw(ctx, width, height) {
         if (left <= 0) return;
         ctx.save();
+        if (ctx.setTransform) ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.globalAlpha = FEEL.flash.max * (left / length);
         ctx.fillStyle = color;
         ctx.fillRect(0, 0, width, height);
@@ -203,6 +207,8 @@
    * (amount > 0: wider and lower, as on landing) or stretches it
    * (amount < 0: thinner and taller, as on a jump). x and y are the scale
    * factors to draw with; x * y stays 1, so the shape keeps its area.
+   * hit() changes the shape at once, so that the picture that a hitstop
+   * holds is the squashed one.
    */
   function squash() {
     let value = 0;
@@ -211,19 +217,24 @@
     const state = {
       x: 1,
       y: 1,
-      /** Squash (positive) or stretch (negative) by `amount`, for example 0.3. */
+      /** Squash (positive) or stretch (negative) by `amount`, for example 0.3; the shape changes now. */
       hit(amount) {
         value = clamp(amount, -SQUASH_MAX, SQUASH_MAX);
         speed = 0;
+        shape();
       },
       /** Do one step. */
       update(dt) {
         speed += (-omega * omega * value - 2 * SQUASH_DAMPING * omega * speed) * dt;
         value = clamp(value + speed * dt, -SQUASH_MAX, SQUASH_MAX);
-        state.x = 1 + value;
-        state.y = 1 / (1 + value);
+        shape();
       },
     };
+    /** Set x and y from the value of the spring. */
+    function shape() {
+      state.x = 1 + value;
+      state.y = 1 / (1 + value);
+    }
     return state;
   }
 
@@ -291,31 +302,51 @@
   }
 
   /**
-   * Make a jump control with coyote time and a jump buffer. Call
-   * update(dt, grounded, pressed) once a step before the body moves; it
-   * returns true in the step in which the ground jump starts. A jump in the
-   * air (a double jump) is the game's own rule.
+   * Make a jump control with coyote time and a jump buffer. In each step:
+   * update(dt, grounded, pressed) before the body moves (grounded: on the
+   * ground at the start of the step); it returns true when the ground jump
+   * starts now. Then, after the move, in a step in which the body landed:
+   * landed(); it returns true when a buffered press starts the jump in this
+   * landing step. A jump in the air (a double jump) is the game's own rule.
    */
   function jump(options = {}) {
     const late = coyote(options.coyote === undefined ? FEEL.coyote : options.coyote);
     const early = buffer(options.buffer === undefined ? FEEL.jumpBuffer : options.buffer);
+    let started = false;        // The ground jump started in this step.
     return {
-      /** Do one step. Return true when the ground jump starts now. */
+      /** Do one step, before the body moves. Return true when the ground jump starts now. */
       update(dt, grounded, pressed) {
+        // The press gets older at the start of the step, so that update() and
+        // landed() in one step see the same age.
+        early.update(dt);
+        late.update(dt);
         if (pressed) early.press();
         late.observe(grounded);
-        const go = late.ready && early.ready;
-        if (go) {
+        started = late.ready && early.ready;
+        if (started) {
           early.take();
           late.use();
         }
-        early.update(dt);
-        late.update(dt);
-        return go;
+        return started;
+      },
+      /**
+       * The body landed in this step (call it after the move). Return true
+       * when a press that waits in the buffer starts the jump now.
+       */
+      landed() {
+        if (started || !early.ready) return false;
+        early.take();
+        late.use();
+        started = true;
+        return true;
       },
       /** True when the next ground jump can still start (on the ground or in coyote time). */
       get canJump() {
         return late.ready;
+      },
+      /** True when a press waits in the jump buffer for the ground. */
+      get buffered() {
+        return early.ready;
       },
       /** Forget a waiting press, for example when the game uses it for an air jump. */
       clearPress() {

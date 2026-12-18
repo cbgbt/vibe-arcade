@@ -303,12 +303,12 @@
         { wave: 'pulse25', note: 'Bb5', length: 0.22, decay: 0.22, sustain: 0.2, vibrato: [0.2, 7] },
       ] },
       // A second of the last 10: a high tick on F, on beats 1 and 3 of the song.
-      warn: { level: 'ui', trim: 5.5, wave: 'pulse12', note: 'F6', length: 0.05, decay: 0.05, sustain: 0.2 },
+      warn: { level: 'ui', trim: 4.6, wave: 'pulse12', note: 'F6', length: 0.05, decay: 0.05, sustain: 0.2 },
       // A painter paints new tiles: a soft, short ding, above the band of the
       // lead. Pitch per painter: 0, 4, 7, 9 (B-flat, D, F, G: the chord of
-      // the key). game.js plays it for the first new tile of a run and each
-      // 8th one; with the longer gap, four painters make a texture, not a buzz.
-      paint: { level: 'ui', trim: 3.6, gap: 0.06, wave: 'triangle', note: 'Bb6', attack: 0.004, length: 0.06, decay: 0.06, sustain: 0 },
+      // the key). It is a texture (8 dB under the ui class): game.js plays it
+      // for every second new tile, and the gap keeps four painters from a buzz.
+      paint: { level: 'texture', trim: 3.6, gap: 0.06, wave: 'triangle', note: 'Bb6', attack: 0.004, length: 0.06, decay: 0.06, sustain: 0 },
       // A new star is on the floor: a two-note twinkle.
       star: { level: 'ui', trim: 0, parts: [
         { wave: 'pulse12', note: 'F6', length: 0.04 },
@@ -316,7 +316,7 @@
       ] },
       // A painter gets a star: a wet splash (falling noise), a blob of paint
       // (a rising bloop) and a hit on the key note. Pitch per painter as paint.
-      splat: { level: 'big', trim: -4, parts: [
+      splat: { level: 'impact', trim: -4, parts: [
         { wave: 'noise', note: 'C7', length: 0.4, slide: -24, decay: 0.4, sustain: 0 },
         { wave: 'triangle', note: 'Bb3', at: 0, length: 0.16, slide: 12, decay: 0.16, sustain: 0.3 },
         { wave: 'pulse25', note: 'F5', at: 0.02, length: 0.25, decay: 0.25, sustain: 0 },
@@ -327,7 +327,7 @@
         { wave: 'pulse25', note: 'Bb5', length: 0.2, decay: 0.2, sustain: 0.2 },
       ] },
       // The time is over: a whistle (a fast vibrato) over a low hit.
-      end: { level: 'big', trim: -5, parts: [
+      end: { level: 'big', trim: -4.2, parts: [
         { wave: 'noise', note: 'G6', volume: 0.7, length: 0.2, decay: 0.2, sustain: 0 },
         { wave: 'pulse12', note: 'F6', at: 0, length: 0.5, decay: 0.5, sustain: 0.4, vibrato: [0.7, 12] },
         { wave: 'triangle', note: 'Bb3', at: 0, length: 0.3, slide: -12, decay: 0.3, sustain: 0 },

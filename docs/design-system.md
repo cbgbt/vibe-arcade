@@ -256,8 +256,28 @@ play('move');
 | `wake` | The title screen opened the menu. |
 | `launch` | A game starts. |
 
-Rules: one effect for one input, each shorter than half a second, and quiet.
-The sound of a game is more important than the sound of the menu.
+Rules: one effect for one input, each shorter than half a second. The sound
+of a game is more important than the sound of the menu.
+
+**Levels.** Each menu effect has the loudness of the `ui` level class of the
+games: -18 LUFS peak loudness (the loudest 100 ms), true peak -2 dBFS or
+lower. So the menu and a game's join, count and timer ticks are equally
+loud, and going from the menu into a game is not a jump in loudness. Each
+effect has its own `trim` in `SOUNDS`, because a short square blip and a
+long sweep are not equally loud at one gain. `just measure-audio menu`
+renders each effect offline with `schedule()` and fails one that is more
+than 2 LU from the target; `LOUDNESS` in `ui/sound.js` must be the `ui`
+class of the standard. The numbers and the reasons are in
+`docs/sound-and-feel.md` ("The standard").
+
+**Design.** The design system owns the menu's sound; `ui/` is not a game.
+The menu does not use the kit's mixer: it plays one short effect at a time,
+so it needs no limiter, no ducking and no crowd rule, only gains that are
+measured against the same standard. Each effect stays below -2 dBFS alone.
+
+**Into a game.** `launch` plays (0.44 s), the menu moves away for 450 ms,
+and then the game's page loads and starts its lobby song at -18 LUFS. So
+there is a short silence between the two, and both are at the same level.
 
 The games have their own sound engine and their own standard for levels,
 music and effects: `docs/sound-and-feel.md`.

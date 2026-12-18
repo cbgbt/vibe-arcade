@@ -83,7 +83,7 @@
     X: '#...# #...# .#.#. ..#.. .#.#. #...# #...#',
     Y: '#...# #...# .#.#. ..#.. ..#.. ..#.. ..#..',
     Z: '##### ....# ...#. ..#.. .#... #.... #####',
-    0: '.###. #...# #..## #.#.# ##..# #...# .###.',
+    0: '.###. #...# #...# #.#.# #...# #...# .###.',   // A dot in the middle: not O, and not the Ø of a slash.
     1: '..#.. .##.. ..#.. ..#.. ..#.. ..#.. .###.',
     2: '.###. #...# ....# ...#. ..#.. .#... #####',
     3: '####. ....# ....# .###. ....# ....# ####.',
@@ -147,18 +147,27 @@
 
   /**
    * Draw a sprite. `rows` are strings; each character is a key of `palette`
-   * (a color), and '.' is clear. `scale` is the size of one sprite pixel and
+   * (a color), and '.' is clear. (x, y) is the top left. `scale` is the size
+   * of one sprite pixel: a number, or [x, y] for a squashed or stretched
+   * sprite (for example [squash.x * 2, squash.y * 2]). Each sprite pixel
+   * covers whole game pixels, so the edges stay sharp and no gaps show.
    * `flip` mirrors the sprite left to right.
    */
   function sprite(ctx, rows, palette, x, y, scale = 1, flip = false) {
+    const [sx, sy] = Array.isArray(scale) ? scale : [scale, scale];
     const left = Math.round(x);
     const top = Math.round(y);
     rows.forEach((row, r) => {
+      const y0 = top + Math.round(r * sy);
+      const y1 = top + Math.round((r + 1) * sy);
       for (let c = 0; c < row.length; c++) {
         const color = palette[row[c]];
         if (!color) continue;
+        const column = flip ? row.length - 1 - c : c;
+        const x0 = left + Math.round(column * sx);
+        const x1 = left + Math.round((column + 1) * sx);
         ctx.fillStyle = color;
-        ctx.fillRect(left + (flip ? row.length - 1 - c : c) * scale, top + r * scale, scale, scale);
+        ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
       }
     });
   }
@@ -360,13 +369,19 @@
   /**
    * Draw the lobby on the ready screen at row `y`: one slot for each player
    * in the player's color, with the map that shows the button that joins,
-   * and the time until the start. The lobby is 62 pixels high.
+   * and the time until the start, on a dark plate that keeps it readable on
+   * any background. The lobby is 62 pixels high; the plate is 2 pixels
+   * larger on each side.
    */
   function drawLobby(ctx, state, y) {
     const SLOT_WIDTH = 76;
     const BLINK_MS = 400;
+    const PLATE_MARGIN = 2;
+    const LOBBY_HEIGHT = 62;
     const mapHeight = MAP_HEIGHT * CONTROL_SCALE;
     const left = WIDTH / 2 - (state.joined.length * SLOT_WIDTH) / 2;
+    ctx.fillStyle = 'rgb(6 6 18 / 82%)';
+    ctx.fillRect(Math.round(left), y - PLATE_MARGIN - 1, state.joined.length * SLOT_WIDTH, LOBBY_HEIGHT + 2 * PLATE_MARGIN);
     const blinkOn = Math.floor(performance.now() / BLINK_MS) % 2 === 0;
     state.joined.forEach((isIn, index) => {
       const player = index + 1;
@@ -409,9 +424,9 @@
                            life: 0.3 + Math.random() * 0.4, color });
         }
       },
-      /** Show `string` at (x, y); it floats up and goes. */
-      pop(string, x, y, color) {
-        pops.push({ string, x, y, color, life: POP_SECONDS });
+      /** Show `string` at (x, y); it floats up and goes. `options`: scale (whole number, 1 by default). */
+      pop(string, x, y, color, options = {}) {
+        pops.push({ string, x, y, color, scale: options.scale || 1, life: POP_SECONDS });
       },
       /** Shake the screen by about `pixels` (Kit.feel.FEEL.shake.max at most). */
       shake(pixels) {
@@ -446,7 +461,7 @@
       /** Draw the particles, the texts and the flash. */
       draw(ctx) {
         particles.forEach((p) => { ctx.fillStyle = p.color; ctx.fillRect(Math.round(p.x), Math.round(p.y), 2, 2); });
-        pops.forEach((p) => text(ctx, p.string, p.x, p.y, { color: p.color, align: 'center', shadow: '#000' }));
+        pops.forEach((p) => text(ctx, p.string, p.x, p.y, { color: p.color, scale: p.scale, align: 'center', shadow: '#000' }));
         flasher.draw(ctx, WIDTH, HEIGHT);
       },
     };

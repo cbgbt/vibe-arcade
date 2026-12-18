@@ -8,10 +8,11 @@
 // and to make sure that each button is at its position on the map
 // (config/pads.json moves buttons that are not).
 //
-// The sound check (sound.js) proves the audio path: each of the six buttons
-// plays the reference effect of one level class, or starts and stops the
-// reference song at the music level; the two buttons above the stick play
-// a tone in the left speaker only and in the right speaker only.
+// The sound check (sound.js) proves the audio path: six buttons play the
+// reference effect of each level class, from the quietest to the loudest;
+// one button goes through the songs (the reference song at the music level,
+// then the song that uses each part of the song format, then silence); one
+// plays a tone in the left speaker only, then in the right speaker only.
 
 const BOX_WIDTH = 150;
 const BOX_HEIGHT = 54;
@@ -27,22 +28,27 @@ const LIT_SECONDS = 0.4;            // A sound check word is lit this long after
 const CHECK_TITLE_Y = 137;
 const CHECK_ROWS_Y = [148, 165];
 const CHECK_COLUMN_X = [8, 86, 164, 242];
-const SPEAKER_PAN = { left: -1, right: 1 };
+const SPEAKER_GAP = 0.8;            // s from the left tone to the right tone.
+const SONGS = ['check', 'groove'];  // The SONG button plays these in turn, then stops.
+const SONG_WORDS = { check: 'THE REFERENCE SONG PLAYS', groove: 'THE FEATURE SONG PLAYS' };
 // The sound check, in the shape of the panel: the top row is buttons 2, 3, 4
-// and 8, the bottom row is 0, 1, 5 and 9.
+// and 8, the bottom row is 0, 1, 5 and 9. The classes go from the quietest
+// (top left) to the loudest (bottom, third).
 const CHECKS = [
-  { button: 2, word: 'UI', effect: 'ui' },
-  { button: 3, word: 'REWARD', effect: 'reward' },
-  { button: 4, word: 'SONG', song: 'check' },
-  { button: 8, word: 'LEFT', effect: 'speaker', pan: SPEAKER_PAN.left },
-  { button: 0, word: 'ACTION', effect: 'action' },
+  { button: 2, word: 'TEXTURE', effect: 'texture' },
+  { button: 3, word: 'UI', effect: 'ui' },
+  { button: 4, word: 'ACTION', effect: 'action' },
+  { button: 8, word: 'SONG', song: true },
+  { button: 0, word: 'REWARD', effect: 'reward' },
   { button: 1, word: 'IMPACT', effect: 'impact' },
   { button: 5, word: 'BIG', effect: 'big' },
-  { button: 9, word: 'RIGHT', effect: 'speaker', pan: SPEAKER_PAN.right },
+  { button: 9, word: 'SPEAKERS', speakers: true },
 ];
 
 const ctx = Kit.screen();
 const lit = CHECKS.map(() => 0);    // Seconds that each sound check word stays lit.
+let rightIn = 0;                    // Seconds until the right tone of the speaker check; 0: none waits.
+let song = -1;                      // The index in SONGS of the song that plays, or -1.
 
 /** Return the directions of the stick of `pad`: from the d-pad buttons or the left stick. */
 function stickDirections(pad) {
@@ -62,10 +68,17 @@ function update(dt) {
     lit[index] = Math.max(0, lit[index] - dt);
     if (!Kit.inputs.some((input) => input.pressed[check.button])) return;
     lit[index] = LIT_SECONDS;
-    if (check.effect) Kit.sound.play(check.effect, { pan: check.pan });
-    else if (Kit.music.playing) Kit.music.stop();
-    else Kit.music.play(check.song);
+    if (check.effect) Kit.sound.play(check.effect);
+    else if (check.speakers) {
+      Kit.sound.play('speaker', { pan: -1 });
+      rightIn = SPEAKER_GAP;
+    } else {
+      song = Kit.music.playing ? song + 1 : 0;
+      if (song < SONGS.length) Kit.music.play(SONGS[song]);
+      else { song = -1; Kit.music.stop(); }
+    }
   });
+  if (rightIn > 0 && (rightIn -= dt) <= 0) Kit.sound.play('speaker', { pan: 1 });
 }
 
 /** Draw the box of one player. `player` is 1 for Player 1. */
@@ -101,10 +114,10 @@ function drawBox(pad, held, player) {
 /** Draw the sound check: the panel map of each button and the sound it plays. */
 function drawSoundCheck() {
   Kit.text(ctx, 'SOUND CHECK', 8, CHECK_TITLE_Y, { color: '#5ab0ff' });
-  const song = Kit.music.playing ? 'THE SONG PLAYS' : 'ONE SOUND FOR EACH BUTTON';
-  Kit.text(ctx, song, Kit.WIDTH - 8, CHECK_TITLE_Y, { color: '#9aa0bd', align: 'right' });
+  const playing = Kit.music.playing;
+  Kit.text(ctx, playing ? SONG_WORDS[playing] : 'ONE SOUND FOR EACH BUTTON', Kit.WIDTH - 8, CHECK_TITLE_Y, { color: '#9aa0bd', align: 'right' });
   CHECKS.forEach((check, index) => {
-    const on = lit[index] > 0 || (check.song && Kit.music.playing);
+    const on = lit[index] > 0 || (check.song && playing) || (check.speakers && rightIn > 0);
     Kit.control(ctx, CHECK_COLUMN_X[index % 4], CHECK_ROWS_Y[Math.floor(index / 4)], {
       buttons: [check.button], text: check.word, scale: 1, color: on ? '#ffcf3f' : '#d8dcf0',
     });

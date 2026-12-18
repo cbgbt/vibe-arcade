@@ -1,6 +1,6 @@
 // measure-audio.mjs: measure the songs and effects of each game against the sound standard.
 //
-// Use: node scripts/measure-audio.mjs [--cross-check] [GAME ...]   (or: just measure-audio)
+// Use: node scripts/measure-audio.mjs [--cross-check] [GAME ... | menu]   (or: just measure-audio)
 //
 // The script opens a headless Chromium, loads games/.kit/kit-audio.js and
 // each game's sound.js (Kit.sound.define() data), and renders each song and
@@ -20,6 +20,10 @@
 //   relative to all energy of the song.
 // - Loop seam: the largest jump between two samples at the loop point,
 //   relative to the largest jump in the rest of the song (a click is larger).
+// - Timing: each note against its time on the grid of rows (with swing,
+//   steps inside a row, and the tempo of each pattern).
+// - Voices: the most notes that sound at one time in a song (each is one to
+//   four audio nodes), for the cost on the Pi.
 // - Channel balance: the loudness of each channel alone.
 // - Ducking: with the reference song, how far the music goes down under a
 //   silent effect of each class that ducks, and that it comes back.
@@ -27,6 +31,10 @@
 //   as often as its limit lets it: true peak before and after the limiter.
 // - The scheduler: a real AudioContext plays the reference song while the
 //   page stops for 100 ms at a time; no note may start late or off the grid.
+// - The menu: each effect of rootfs/opt/arcade/selector/ui/sound.js, at the
+//   loudness of the `ui` class, so that the menu and the games match.
+// All renders are the same in each run: the random numbers of `vary` come
+// from a fixed seed (Kit.sound.render), so a result near a limit is stable.
 //
 // Requirements: Node 20 or later, and Playwright with its Chromium. When
 // Node cannot import 'playwright', set PLAYWRIGHT_FROM to a folder whose
@@ -36,39 +44,23 @@
 // meter's own loudness and true peak.
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync, readdirSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { CHROMIUM_ARGS, loadPlaywright } from './browser.mjs';
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..');
 const GAMES = join(REPO, 'games');
 const KIT_AUDIO = join(GAMES, '.kit', 'kit-audio.js');
+const MENU_SOUND = join(REPO, 'rootfs', 'opt', 'arcade', 'selector', 'ui', 'sound.js');
 const CROSS_CHECK_LIMIT = 0.5;  // LU and dB: the most the meter and ffmpeg may differ.
 const CALIBRATION_LIMIT = 0.25; // LU: the most the unit voice may differ from UNIT_LOUDNESS.
 const DUCK_LIMIT = 0.5;         // dB: the most the ducked music may differ from its target.
+const MAX_VOICES = 24;          // Notes of one song that sound at one time at most (with the effects, the Pi plays about 100 nodes well).
 
 const args = process.argv.slice(2);
 const crossCheck = args.includes('--cross-check');
 const only = args.filter((arg) => !arg.startsWith('--'));
-
-/** Return the chromium launcher of Playwright, or exit with what to install. */
-async function loadChromium() {
-  const tries = [];
-  if (process.env.PLAYWRIGHT_FROM) tries.push(() => createRequire(join(process.env.PLAYWRIGHT_FROM, 'x.js'))('playwright'));
-  tries.push(async () => (await import('playwright')).default);
-  tries.push(async () => (await import('playwright-core')).default);
-  for (const attempt of tries) {
-    try {
-      const module = await attempt();
-      if (module && module.chromium) return module.chromium;
-    } catch { /* Try the next place. */ }
-  }
-  console.error('measure-audio: Playwright is missing. Install it outside the repo, for example:\n'
-    + '  npm install --prefix ~/.cache/gamepi-tools playwright && ~/.cache/gamepi-tools/node_modules/.bin/playwright install chromium\n'
-    + 'then run: PLAYWRIGHT_FROM=~/.cache/gamepi-tools just measure-audio');
-  process.exit(2);
-}
 
 if (crossCheck) {
   const probe = spawnSync('ffmpeg', ['-hide_banner', '-filters'], { encoding: 'utf8' });
@@ -122,9 +114,17 @@ async function measureInPage(job) {
 
   const lufs = (meanSquare) => (meanSquare > 0 ? -0.691 + 10 * Math.log10(meanSquare) : -Infinity);
 
-  /** Integrated loudness with the gates of BS.1770-4: 400 ms blocks, 75 % overlap. */
-  function integrated(x) {
+  /**
+   * Integrated loudness with the gates of BS.1770-4: 400 ms blocks, 75 %
+   * overlap. `y` (a second channel) makes it the loudness of a stereo
+   * signal: the sum of the two channels' energies.
+   */
+  function integrated(x, y = null) {
     const sums = weightedEnergy(x);
+    if (y) {
+      const other = weightedEnergy(y);
+      for (let i = 0; i < sums.length; i++) sums[i] += other[i];
+    }
     const block = Math.round(0.4 * RATE);
     const hop = Math.round(0.1 * RATE);
     const blocks = [];
@@ -177,6 +177,11 @@ async function measureInPage(job) {
 
   /** The true peak of both channels of `buffer`. */
   const bufferPeak = (buffer) => Math.max(truePeak(buffer.getChannelData(0)), truePeak(buffer.getChannelData(1)));
+
+  /** Return one channel of a buffer from `from` to `to` seconds. */
+  function channel(buffer, index, to) {
+    return Float64Array.from(buffer.getChannelData(index).subarray(0, Math.min(buffer.length, Math.ceil(to * RATE))));
+  }
 
   /** The largest difference of the two channels: 0 when the sound is mono. */
   function side(buffer) {
@@ -272,13 +277,21 @@ async function measureInPage(job) {
       channels.push({ name: channel.name, role: channel.role, layer: channel.layer, loudness: integrated(mono(solo)), peak: bufferPeak(solo) });
     }
     let timing = 0;
-    for (const note of trace) timing = Math.max(timing, Math.abs(note.time - note.row * song.rowSeconds));
+    for (const note of trace) timing = Math.max(timing, Math.abs(note.time - note.expected));
+    // The most notes that sound at one time: each note from its start to its end.
+    const edges = trace.flatMap((note) => [[note.time, 1], [note.end, -1]]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    let voices = 0;
+    let mostVoices = 0;
+    for (const [, change] of edges) { voices += change; mostVoices = Math.max(mostVoices, voices); }
     result.songs.push({
       name, trim: song.trim, seconds: song.seconds, loopSeconds: song.loopSeconds,
-      loudness: integrated(pass), topLoudness: integrated(mono(top)), peak: bufferPeak(buffer), side: side(buffer),
+      loudness: integrated(pass), topLoudness: integrated(mono(top)), peak: bufferPeak(buffer),
+      // What the song loses when its two channels play as one: 0 for a song in the middle, 3 dB for
+      // two different lines hard left and right, much more for sound that cancels (a phase trick).
+      monoLoss: integrated(channel(buffer, 0, song.seconds), channel(buffer, 1, song.seconds)) - integrated(pass) - 10 * Math.log10(2),
       subBass: lowShare(mono(raw), STANDARD.highpass),
       seam: song.loopSeconds ? seam(full, song.seconds) : null,
-      timing, notes: trace.length, channels,
+      timing, notes: trace.length, channels, voices: mostVoices,
       passPeak: job.crossCheck ? truePeak(pass) : null,
       samples: job.crossCheck ? samples(pass) : null,
     });
@@ -328,6 +341,18 @@ async function measureInPage(job) {
       samples: job.crossCheck ? samples(mono(after)) : null,
     };
   }
+  if (job.menu) {
+    // The menu's own effects (an ES module): each one rendered alone with its schedule().
+    const menu = await import(URL.createObjectURL(new Blob([job.menu], { type: 'text/javascript' })));
+    result.menu = { loudness: menu.LOUDNESS, effects: [] };
+    for (const name of menu.soundNames) {
+      const seconds = menu.soundLengths[name] + 0.3;
+      const context = new OfflineAudioContext(2, Math.ceil(seconds * RATE), RATE);
+      menu.schedule(context, context.destination, name, 0.05);
+      const buffer = await context.startRendering();
+      result.menu.effects.push({ name, duration: menu.soundLengths[name], loudness: peakLoudness(mono(buffer)), peak: bufferPeak(buffer) });
+    }
+  }
   return result;
 }
 
@@ -352,7 +377,7 @@ async function schedulerInPage({ song, seconds, stall, every }) {
   clearInterval(timer);
   Kit.music.stop(0.05);
   OscillatorNode.prototype.start = realStart;
-  return { notes, rowSeconds: Kit.sound.library.songs[song].rowSeconds };
+  return { notes, rowSeconds: Kit.sound.library.songs[song].rowSeconds[0] };
 }
 
 // ------------------------------------------------------------- report
@@ -393,9 +418,8 @@ function ffmpegMeasure(folder, name, base64) {
   return { loudness: Number(/I:\s+(-?[\d.]+) LUFS/.exec(summary)?.[1]), peak: Number(/Peak:\s+(-?[\d.inf]+) dBFS/.exec(summary)?.[1]) };
 }
 
-const chromium = await loadChromium();
-// --password-store=basic: the test browser must not ask the desktop's keyring for a key.
-const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required', '--password-store=basic'] });
+const { chromium } = await loadPlaywright('measure-audio');
+const browser = await chromium.launch({ args: CHROMIUM_ARGS });
 const work = crossCheck ? mkdtempSync(join(tmpdir(), 'measure-audio-')) : null;
 
 /**
@@ -463,6 +487,11 @@ const games = readdirSync(GAMES, { withFileTypes: true })
   .filter((entry) => entry.isDirectory() && !entry.name.startsWith('.') && existsSync(join(GAMES, entry.name, 'sound.js')))
   .map((entry) => entry.name)
   .filter((name) => !only.length || only.includes(name));
+const unknown = only.filter((name) => name !== 'menu' && !existsSync(join(GAMES, name, 'sound.js')));
+if (unknown.length) {
+  console.error(`measure-audio: no game ${unknown.join(', ')} (a folder of games/ with a sound.js, or 'menu')`);
+  process.exit(2);
+}
 
 let reference = null;
 for (const game of games) {
@@ -483,12 +512,14 @@ for (const game of games) {
     console.log(`\n  song '${song.name}': ${fmt(song.seconds)} s a pass, ${loops ? `loop ${fmt(song.loopSeconds)} s` : 'plays once'}, ${song.notes} notes`);
     table(['measure', 'value', 'result'], [
       ['loudness', `${fmt(song.loudness)} LUFS (top intensity ${fmt(song.topLoudness)})`, verdict([Math.abs(off) > STANDARD.music.tolerance && `${off > 0 ? '+' : ''}${fmt(off)} LU: set trim to ${fmt(song.trim - off)}`])],
-      ['true peak', `${fmt(song.peak)} dBFS`, verdict([song.peak > STANDARD.music.peak && `above ${STANDARD.music.peak}`, song.side > 1e-6 && 'not mono'])],
+      ['true peak', `${fmt(song.peak)} dBFS`, verdict([song.peak > STANDARD.music.peak && `above ${STANDARD.music.peak}`])],
+      ['mono sum', `${fmt(Math.max(0, song.monoLoss))} dB lost in one speaker`, verdict([song.monoLoss > STANDARD.monoLoss && `more than ${STANDARD.monoLoss} dB: the left and right parts cancel or are too different`])],
       ['sub-bass', `${fmt(song.subBass)} dB`, verdict([song.subBass > STANDARD.music.subBass && `above ${STANDARD.music.subBass} dB: move the bass up`])],
       ['loop', loops ? `${fmt(song.loopSeconds)} s, seam jump ${fmt(song.seam.jump, 4)} (largest elsewhere ${fmt(song.seam.edge, 4)})` : 'none',
         verdict(loops ? [(song.loopSeconds < STANDARD.loop.min || song.loopSeconds > STANDARD.loop.max) && `loop must be ${STANDARD.loop.min} to ${STANDARD.loop.max} s`,
           song.seam.jump > song.seam.edge && 'click at the loop point'] : [])],
       ['timing', `notes off the grid by ${fmt(song.timing * 1e6, 3)} us at most`, verdict([song.timing > 1e-6 && 'notes off the grid'])],
+      ['voices', `${song.voices} notes at one time at most`, verdict([song.voices > MAX_VOICES && `more than ${MAX_VOICES}: too many audio nodes for the Pi`])],
     ]);
     const lead = song.channels.find((channel) => channel.role === 'lead');
     table(['channel', 'role', 'layer', 'loudness alone', 'true peak alone', 'result'], song.channels.map((channel) => [
@@ -499,7 +530,7 @@ for (const game of games) {
       const ff = ffmpegMeasure(work, `${game}-${song.name}`, song.samples);
       rows.push([`${game} ${song.name}`, fmt(song.loudness, 2), fmt(ff.loudness, 2), fmt(song.passPeak, 2), fmt(ff.peak, 2)]);
     }
-    if (game === 'pad-test') {
+    if (game === 'pad-test' && song.name === 'check') {
       reference = song.name;
       const { duck } = await page.evaluate(measureInPage, { effects: [], songs: [], duck: song.name });
       table(['ducking under', 'music during', 'music 0.6 s after', 'result'], duck.map((d) => [
@@ -543,6 +574,24 @@ if (reference) {
     ['off the grid', `${fmt(offGrid * 1e6, 3)} us at most`, verdict([offGrid > 1e-6 && 'notes off the grid'])],
     ['set after their time', late > 0 ? `${fmt(late * 1000)} ms` : 'none', verdict([late > 0 && 'a note started late'])],
   ]);
+  await page.close();
+}
+
+// The menu: its effects at the loudness of the `ui` class of the games.
+if (!only.length || only.includes('menu')) {
+  const page = await openPage([]);
+  const { menu } = await page.evaluate(measureInPage, { effects: [], songs: [], menu: readFileSync(MENU_SOUND, 'utf8') });
+  const target = STANDARD.classes.ui.loudness;
+  console.log(`\nmenu (rootfs/opt/arcade/selector/ui/sound.js): every effect at the \`ui\` class, ${target} LUFS`);
+  table(['effect', 'length s', 'peak loudness', 'target', 'true peak', 'result'], menu.effects.map((e) => {
+    const off = e.loudness - target;
+    return [e.name, fmt(e.duration, 2), `${fmt(e.loudness)} LUFS`, `${target}`, `${fmt(e.peak)} dBFS`,
+      verdict([
+        Math.abs(off) > STANDARD.effects.tolerance && `${off > 0 ? '+' : ''}${fmt(off)} LU: change its trim by ${fmt(-off)} dB`,
+        e.peak > STANDARD.effects.peak && `true peak above ${STANDARD.effects.peak}`,
+      ])];
+  }));
+  table(['check', 'value', 'result'], [['LOUDNESS of the menu', `${menu.loudness} LUFS`, verdict([menu.loudness !== target && `must be ${target}, the ui class`])]]);
   await page.close();
 }
 

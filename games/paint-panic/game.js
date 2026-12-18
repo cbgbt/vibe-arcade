@@ -15,10 +15,9 @@
 const ROUND_SECONDS = 45;
 const LAST_SECONDS = 10;            // The clock is red, ticks, and the music is more intense.
 const ALARM_SECONDS = 3;            // The ticks go up a fourth in this last part.
-const BEAT_SECONDS = 0.5;           // One beat of the main song (120 beats a minute).
-const MUSIC_START_DELAY = 0.05;     // Kit.music starts a song this long after play() (kit-audio.js START_DELAY).
+const BEATS_PER_SECOND = 2;         // The main song is at 120 beats a minute.
 const COUNT_IN_BEATS = 4;           // The count-in is one bar: 3, 2, 1 on beats 1 to 3, a run on beat 4.
-const COUNT_IN_SECONDS = MUSIC_START_DELAY + COUNT_IN_BEATS * BEAT_SECONDS;
+const END_BEAT = COUNT_IN_BEATS + ROUND_SECONDS * BEATS_PER_SECOND;   // The beat of the main song that ends the round.
 const GO_SHOW_SECONDS = 0.6;        // "GO!" stays this long after the start.
 const LABEL_SECONDS = 3;            // The "P1" labels show this long after the start.
 const END_HOLD_SECONDS = 0.9;       // "TIME!" shows this long before the count of the shares.
@@ -48,7 +47,7 @@ const LATE_TURN = 0.2;              // Part of a tile past its center in which a
 const TURN_SQUASH = 0.3;
 const START_STRETCH = -0.2;
 const STOP_SQUASH = 0.15;
-const PAINT_SOUND_EVERY = 8;       // In a run of new tiles, the first tile and each 8th one make the paint sound.
+const PAINT_SOUND_EVERY = 2;        // In a run of new tiles, the first tile and each 2nd one make the paint sound (a texture).
 const RUN_BREAK_SECONDS = 0.35;     // A run of new tiles ends after this time with no new tile.
 const START_TILES = [[2, 2], [COLUMNS - 3, ROWS - 3], [COLUMNS - 3, 2], [2, ROWS - 3]];
 // The pitch of each painter's sounds, in semitones: B-flat, D, F, G.
@@ -116,6 +115,10 @@ let leader = NO_OWNER;
 let leadSoundAt = -Infinity;
 let tickAt = -Infinity; // The clock at the last second tick, for the bounce of the timer.
 let tally = null;       // The count of the shares at the end of a round.
+let countCue = 0;       // The next beat of the count-in that gets a count sound.
+let warnCue = 0;        // The next beat that gets a tick of the last seconds.
+let goQueued = false;   // The "go" sound is on the clock for the end of the count-in.
+let endQueued = false;  // The end whistle is on the clock for the end of the round.
 
 /** Return the tile number of (column, row). */
 function tileAt(column, row) {
@@ -181,20 +184,35 @@ function startRound(humans) {
   fx.clear();
   mode = 'count';
   modeTime = 0;
+  countCue = 1;
+  warnCue = END_BEAT - LAST_SECONDS * BEATS_PER_SECOND;
+  goQueued = false;
+  endQueued = false;
   Kit.music.intensity(0);
   Kit.music.play('main', { fade: 0.1 });
+  Kit.sound.play('count', { quantize: 1 });   // On the first beat of the count-in.
 }
 
-/** Do one step of the count-in: a tick on each of the first three beats, then the start on the next bar. */
+/**
+ * Do one step of the count-in, on the song clock: one beat before each of
+ * beats 1 and 2, its count sound goes on the clock; one beat before the
+ * end of the bar, the "go" sound; painting starts on the next bar.
+ */
 function updateCount(dt) {
-  const beatBefore = Math.floor((modeTime - MUSIC_START_DELAY) / BEAT_SECONDS);
   modeTime += dt;
-  const beat = Math.floor((modeTime - MUSIC_START_DELAY) / BEAT_SECONDS);
-  if (beat !== beatBefore && beat >= 0 && beat < COUNT_IN_BEATS - 1) Kit.sound.play('count');
-  if (modeTime >= COUNT_IN_SECONDS) {
+  const beat = Kit.music.beat;
+  if (beat === null) return;
+  if (countCue < COUNT_IN_BEATS - 1 && beat >= countCue - 1) {
+    Kit.sound.play('count', { quantize: 1 });
+    countCue += 1;
+  }
+  if (!goQueued && beat >= COUNT_IN_BEATS - 1) {
+    goQueued = true;
+    Kit.sound.play('go', { quantize: 1 });
+  }
+  if (beat >= COUNT_IN_BEATS) {
     mode = 'play';
     modeTime = 0;
-    Kit.sound.play('go');
     painters.forEach((painter) => {
       paintTile(painter.column, painter.row, painter.index, 0);
       painter.squash.hit(START_STRETCH);
@@ -218,7 +236,11 @@ function paintTile(column, row, index, delay) {
   return true;
 }
 
-/** A painter got a star: paint a circle of tiles that spreads from it, with a hitstop, a flash and a shake. */
+/**
+ * A painter got a star: paint a circle of tiles that spreads from it, with
+ * a medium hitstop and a shake (an impact). No flash: on the cabinet a flash
+ * is for the end of a round, and four painters take a star many times a round.
+ */
 function splat(painter, column, row) {
   const reach = Math.ceil(SPLAT_RADIUS);
   for (let dy = -reach; dy <= reach; dy++) {
@@ -229,9 +251,8 @@ function splat(painter, column, row) {
   }
   const x = FLOOR_X + (column + 0.5) * TILE;
   const y = FLOOR_Y + (row + 0.5) * TILE;
-  stop.start(FEEL.hitstop.heavy);
+  stop.start(FEEL.hitstop.medium);
   fx.shake(SPLAT_SHAKE);
-  fx.flash(COLORS[painter.index], FEEL.flash.seconds);
   fx.burst(x, y, COLORS[painter.index], 26, 120);
   fx.burst(x, y, '#ffffff', 8, 90);
   fx.pop('SPLAT!', x, y - 14, '#ffffff');
@@ -251,8 +272,8 @@ function enterTile(painter) {
     stars = stars.filter((s) => s !== star);
     splat(painter, column, row);
   } else if (paintTile(column, row, painter.index, 0)) {
-    // Not each tile: four painters make about 20 new tiles a second, and a
-    // sound for each would be as loud as the music.
+    // Not each tile: four painters make about 20 new tiles a second; every
+    // second one, at the texture level, is a soft patter under the music.
     if (worldTime - painter.runAt > RUN_BREAK_SECONDS) painter.run = 0;
     if (painter.run % PAINT_SOUND_EVERY === 0) Kit.sound.play('paint', { pitch: PAINTER_PITCH[painter.index] });
     painter.run += 1;
@@ -474,15 +495,28 @@ function updateLeader() {
   Kit.sound.play('lead', { pitch: PAINTER_PITCH[best] });
 }
 
-/** Do one step of a round. The clock runs on in a hitstop, so that it stays on the beat of the music. */
+/**
+ * Do one step of a round. The clock is the beat of the main song, so it runs
+ * on in a hitstop, as the music does. Each tick of the last seconds, and the
+ * end whistle, go on the clock one beat before their second.
+ */
 function updatePlay(dt) {
   modeTime += dt;
+  const beat = Kit.music.beat;
   const secondBefore = Math.ceil(timeLeft);
-  timeLeft -= dt;
+  if (beat !== null) timeLeft = Math.min(ROUND_SECONDS, (END_BEAT - beat) / BEATS_PER_SECOND);
+  if (beat !== null && warnCue < END_BEAT && beat >= warnCue - 1) {
+    const secondsLeft = (END_BEAT - warnCue) / BEATS_PER_SECOND;
+    Kit.sound.play('warn', { quantize: BEATS_PER_SECOND, pitch: secondsLeft <= ALARM_SECONDS ? 5 : 0 });
+    warnCue += BEATS_PER_SECOND;
+  }
+  if (beat !== null && !endQueued && beat >= END_BEAT - 1) {
+    endQueued = true;
+    Kit.sound.play('end', { quantize: BEATS_PER_SECOND });
+  }
   const second = Math.ceil(timeLeft);
   if (second !== secondBefore && second <= LAST_SECONDS && second > 0) {
     if (second === LAST_SECONDS) Kit.music.intensity(1);
-    Kit.sound.play('warn', { pitch: second <= ALARM_SECONDS ? 5 : 0 });
     tickAt = clock;
   }
   if (timeLeft <= 0) {
@@ -507,7 +541,7 @@ function endRound() {
   mode = 'over';
   modeTime = 0;
   Kit.music.stop(0.15);
-  Kit.sound.play('end');
+  if (!endQueued) Kit.sound.play('end');   // The whistle is on the clock already, unless the page was too slow.
   fx.shake(2);
   fx.flash('#ffffff', FEEL.flash.seconds);
   const best = Math.max(...counts);
@@ -741,12 +775,13 @@ function drawBigWord(word, age, color) {
   Kit.text(ctx, word, Kit.WIDTH / 2, FLOOR_Y + (ROWS * TILE) / 2 - (7 * scale) / 2, { color, scale, align: 'center', shadow: '#000' });
 }
 
-/** Draw the count-in: 3, 2, 1 on the beats. */
+/** Draw the count-in: 3, 2, 1 on the beats of the song. */
 function drawCount() {
-  const beat = Math.floor((modeTime - MUSIC_START_DELAY) / BEAT_SECONDS);
-  if (beat < 0 || beat >= COUNT_IN_BEATS - 1) return;
-  const age = modeTime - MUSIC_START_DELAY - beat * BEAT_SECONDS;
-  drawBigWord(String(COUNT_IN_BEATS - 1 - beat), age, '#ffffff');
+  const position = Kit.music.beat;
+  if (position === null || position < 0) return;
+  const beat = Math.floor(position);
+  if (beat >= COUNT_IN_BEATS - 1) return;
+  drawBigWord(String(COUNT_IN_BEATS - 1 - beat), (position - beat) / BEATS_PER_SECOND, '#ffffff');
 }
 
 /** Draw the ready screen: the name, how to play, and the lobby. */

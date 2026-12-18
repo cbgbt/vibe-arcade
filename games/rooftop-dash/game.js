@@ -14,9 +14,9 @@ const SPRITE_HEIGHT = 9;
 const RUNNER_SCREEN_X = [92, 64];   // Where each player's runner is on the screen.
 const PLAYER_PITCH = [0, 5];        // Semitones: Player 2's jumps and steps are a fourth higher, to tell them apart.
 const STEP_PITCH = [0, 3];          // Semitones of each player's footsteps.
-const COUNT_BEATS = 3;              // Beats of the count before the run: 3, 2, 1.
-const MUSIC_START_DELAY = 0.05;     // s: a song starts this long after Kit.music.play() (the kit's START_DELAY).
+const COUNT_BEATS = 3;              // Beats of the count before the run: 3, 2, 1. The main song starts on the next beat.
 const INTENSITY_SPEEDS = [160, 215];     // px/s: the music's layer 1 and layer 2 come in at these speeds.
+const TEMPO_GAIN = 0.1;             // The music is this much faster at the top speed of the run (156 to 172 beats a minute).
 const MILESTONE_METERS = 100;
 const MILESTONE_STEPS = [0, 2, 3, 5, 7, 8, 10, 12];   // Semitones of F# minor: each milestone is one note higher.
 const JUMP_STRETCH = -0.25;         // Squash and stretch amounts (docs/sound-and-feel.md, "Feel").
@@ -62,7 +62,6 @@ const skyline = [0.15, 0.4].map((depth, layer) => ({
   color: layer === 0 ? '#0c3a40' : '#082a30',
   towers: Array.from({ length: 24 }, (_, i) => ({ x: i * 30, width: Math.floor(Kit.random(14, 28)), height: Math.floor(Kit.random(20, 60) + layer * 14) })),
 }));
-const beatSeconds = Kit.sound.library.songs.main.rowSeconds * 4;
 
 let mode = 'ready';     // ready | count | run | over
 let world = null;
@@ -74,6 +73,7 @@ let modeTime = 0;       // s in this mode.
 let clock = 0;
 let musicStarted = false;
 let intensity = 0;
+let musicTempo = 1;   // The tempo scale of the main song now.
 let milestone = 0;
 let best = loadBest();
 let bestBefore = best;  // The best before this run.
@@ -146,15 +146,15 @@ function startCount(playing) {
   bestBefore = best;
   bestCalled = false;
   intensity = 0;
+  musicTempo = 1;
   Kit.music.intensity(0);
   Kit.music.play('countin', { fade: 0.1 });
 }
 
-/** The count is over: the runners go. */
+/** The count is over: the runners go. The "go" sound is already on the clock, on this beat. */
 function startRun() {
   mode = 'run';
   modeTime = 0;
-  Kit.sound.play('go');
 }
 
 /** All runners are out and gone: show who won and play the end jingle. */
@@ -271,6 +271,13 @@ function runCues() {
     intensity = level;
     Kit.music.intensity(level);
   }
+  // The music speeds up with the city, in steps of 1 % so that the tempo does not change in each step.
+  const speedUp = (world.speed - Course.RUN.startSpeed) / (Course.RUN.maxSpeed - Course.RUN.startSpeed);
+  const tempo = 1 + Math.round(TEMPO_GAIN * speedUp * 100) / 100;
+  if (tempo !== musicTempo) {
+    musicTempo = tempo;
+    Kit.music.tempo(tempo);
+  }
 }
 
 // ------------------------------------------------------------- steps
@@ -302,15 +309,32 @@ function updateRun(dt) {
   if (runners.every((runner) => Course.gone(runner))) enterOver();
 }
 
-/** Do one step of the count: the runners wait for the beat, and the main song starts on it. */
+/**
+ * Return the beat of the count on the song clock: 0 to COUNT_BEATS while
+ * the count-in song plays, then COUNT_BEATS when the main song starts.
+ * null before the count-in song starts.
+ */
+function countBeat() {
+  const beat = Kit.music.beat;
+  if (beat === null) return null;
+  return Kit.music.playing === 'main' ? beat + COUNT_BEATS : beat;
+}
+
+/**
+ * Do one step of the count: the runners wait. On the last beat of the
+ * count, the main song and the "go" sound are put on the clock for the next
+ * beat; the run starts when that beat comes.
+ */
 function updateCount(dt) {
   runners.forEach((runner) => runner.squash.update(dt));
-  // The main song starts its own delay early, so that its first beat is the count's next beat.
-  if (!musicStarted && modeTime >= COUNT_BEATS * beatSeconds) {
+  const beat = countBeat();
+  if (beat === null) return;
+  if (!musicStarted && beat >= COUNT_BEATS - 1) {
     musicStarted = true;
-    Kit.music.play('main');
+    Kit.music.play('main', { quantize: 1, fade: 0 });
+    Kit.sound.play('go', { quantize: 1 });
   }
-  if (modeTime >= COUNT_BEATS * beatSeconds + MUSIC_START_DELAY) startRun();
+  if (musicStarted && beat >= COUNT_BEATS) startRun();
 }
 
 /** Do one step of the end screen: the city slows to a stop. */
@@ -323,7 +347,7 @@ function updateOver(dt) {
   if (Kit.attract) {
     if (modeTime > DEMO_OVER_SECONDS) startCount([true, true]);
   } else if ((pressed && modeTime > OVER_LOCK_SECONDS) || modeTime > OVER_IDLE_SECONDS) {
-    Kit.sound.play('menu');
+    Kit.sound.play('select');
     enterReady();
   }
 }
@@ -466,10 +490,10 @@ function drawCount() {
     Kit.text(ctx, 'GO!', Kit.WIDTH / 2, 60 - rise, { color: ROOF_EDGE, scale: 4, align: 'center', shadow: '#000' });
     return;
   }
-  const since = modeTime - MUSIC_START_DELAY;
-  if (since < 0) return;
-  const beat = Math.min(COUNT_BEATS - 1, Math.floor(since / beatSeconds));
-  const t = Kit.feel.clamp((since - beat * beatSeconds) / (beatSeconds * 0.5), 0, 1);
+  const since = countBeat();
+  if (since === null || since < 0) return;
+  const beat = Math.min(COUNT_BEATS - 1, Math.floor(since));
+  const t = Kit.feel.clamp((since - beat) / 0.5, 0, 1);
   const scale = Math.max(1, Math.round(Kit.feel.lerp(6, 4, Kit.feel.ease.outBack(t))));
   Kit.text(ctx, String(COUNT_BEATS - beat), Kit.WIDTH / 2, 60, { color: TEXT_LIGHT, scale, align: 'center', shadow: '#000' });
 }
@@ -488,6 +512,9 @@ function drawReady() {
 
 /** Draw the end of a run: the winner, or how far one runner went. */
 function drawOver() {
+  // A dark band keeps the words readable over the roofs and vents that move behind them.
+  ctx.fillStyle = 'rgb(2 10 14 / 72%)';
+  ctx.fillRect(0, 34, Kit.WIDTH, 110);
   const t = Kit.feel.clamp(modeTime / 0.35, 0, 1);
   const y = Math.round(Kit.feel.lerp(40, 56, Kit.feel.ease.outBack(t)));
   Kit.text(ctx, overLine.text, Kit.WIDTH / 2, y, { color: overLine.color, scale: 4, align: 'center', shadow: '#000' });

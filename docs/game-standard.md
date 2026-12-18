@@ -152,7 +152,8 @@ A game makes its own sound; the kiosk only makes a demo silent. So that all
 games are equally loud and feel alike, `docs/sound-and-feel.md` gives the
 target level of music and of each class of effect, the rules for the
 cabinet's small speakers, and the windows of hitstop, coyote time and input
-buffers. `just measure-audio` measures a game that uses the kit.
+buffers. `just measure-audio` measures a game that uses the kit, and
+`just render-audio` writes its songs to WAV files to listen to.
 
 ## The kit
 
@@ -161,7 +162,10 @@ screen, input, the join screen, the panel map with a word, the sound engine,
 and the feel tools. Its one source is `games/.kit/`. `just kit` copies it
 into each game that has kit files, and `just check` fails when a copy is
 different, when `index.html` does not load the files in order, or when a
-kit test fails. To start a new game, copy the folder of a sample game.
+kit test or a test of a game (`games/<game>/tests/*.test.mjs`) fails. The
+kit's audio uses only the Web Audio calls that Chromium and Firefox both
+have, and `just smoke` opens each game in both. To start a new game, copy
+the folder of a sample game.
 
 ## What a game must not do
 

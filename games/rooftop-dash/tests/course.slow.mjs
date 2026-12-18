@@ -1,6 +1,6 @@
-// course.test.mjs: prove that every course of Rooftop Dash can be run.
+// course.slow.mjs: prove that every course of Rooftop Dash can be run.
 //
-// Run: node --test games/rooftop-dash/tests/
+// Run: just check-slow (about 50 s; just check leaves it out)
 //
 // The test makes courses with a seeded random, as the game makes them, at
 // the speeds of a real run and at fixed speeds from the start speed to the

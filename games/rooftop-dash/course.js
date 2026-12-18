@@ -66,7 +66,7 @@
   const PIXELS_PER_METER = 10;
   const VENT_GRACE = 1;               // px: a runner this far into a vent's side still does not hit it.
   const VENT_TOP_GRACE = 2;           // px: feet this far into a vent's top still do not hit it.
-const VENT_TAKE_OFF_RANGE = 80;     // px before a vent where the roof maker tries a take-off over it.
+  const VENT_TAKE_OFF_RANGE = 80;     // px before a vent where the roof maker tries a take-off over it.
   const ROBOT_LOOK_SECONDS = 0.9;     // s: a robot plans a jump when an edge or a vent is this near.
   const ROBOT_MARGIN_STEPS = 3;       // A robot jumps when a jump this many steps later would not work.
   const ROBOT_VENT_ROOM = 0.15;       // s of run that a robot wants between its landing and a vent.
@@ -74,7 +74,7 @@ const VENT_TAKE_OFF_RANGE = 80;     // px before a vent where the roof maker tri
   const ROBOT_FLIGHT_STEPS = 240;     // Steps of a planned jump at most.
   const ROBOT_HOLDS = [Infinity, 16, 10, 6, 3];      // Steps to hold, the plain jump first.
   const ROBOT_AIR_AT = [null, 20, 16, 24, 12, 28, 8, 32];   // Steps after the jump for the air jump; null: none.
-const OUT_FALL_SCALE = 1.45;        // Gravity times this for a runner that is out.
+  const OUT_FALL_SCALE = 1.45;        // Gravity times this for a runner that is out.
   const OUT_VENT_SPEED = 150;         // px/s up: a vent throws a runner up.
   const OUT_VENT_PUSH = 50;           // px/s back: and back.
   const OUT_WALL_SPEED = 20;          // px/s down: a runner that hits a wall slides down it at least this fast.
@@ -362,6 +362,12 @@ const OUT_FALL_SCALE = 1.45;        // Gravity times this for a runner that is o
       runner.vy = 0;
       runner.onRoof = true;
       runner.airJumps = BODY.airJumps;
+      // A press that waits in the jump buffer jumps in the step the feet land.
+      if (!wasOnRoof && runner.control.landed()) {
+        runner.vy = -BODY.jumpSpeed;
+        runner.onRoof = false;
+        events.push({ type: 'jump' });
+      }
     }
 
     // A vent: a hit ends the run; a jump that only just clears it is a close call.
