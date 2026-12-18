@@ -24,12 +24,22 @@ card-games device:
 push-games host:
     scripts/push-games.sh {{host}}
 
-# Examine each game in games/ against docs/game-standard.md.
+# Examine each game in games/ against docs/game-standard.md, and test the game kit.
 check:
     scripts/check-games.py
+    for f in games/.kit/*.js games/*/*.js; do node --check "$f"; done
+    node --test games/.kit/tests/*.test.mjs
     for f in scripts/*.sh; do bash -n "$f"; done
     python3 -m py_compile rootfs/opt/arcade/bin/arcade-server rootfs/opt/arcade/bin/arcade_pads.py scripts/check-games.py
     for f in rootfs/opt/arcade/selector/*.js rootfs/opt/arcade/selector/js/*.js rootfs/opt/arcade/selector/ui/*.js; do node --check "$f"; done
+
+# Copy the game kit from games/.kit/ into each game folder.
+kit:
+    scripts/sync-kit.sh
+
+# Measure the songs and effects of each game against docs/sound-and-feel.md, for example: just measure-audio pad-test
+measure-audio *args:
+    node scripts/measure-audio.mjs {{args}}
 
 # Run the selector and the games on this computer at http://localhost:8080/
 dev:

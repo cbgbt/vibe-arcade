@@ -80,7 +80,7 @@ function startRound(playing) {
   timeLeft = roundSeconds;
   spawnIn = 0.5;
   mode = 'play';
-  Kit.tune([392, 523, 659, 784]);
+  Kit.sound.play('go');
 }
 
 /** Return the value between the two numbers of `range` for this moment of the round. */
@@ -131,14 +131,13 @@ function caught(bot, item) {
     fx.shake(3);
     fx.burst(x, BOT_Y, kind.color, 14, 90);
     fx.pop(`-${ROCK_COST}`, x, BOT_Y - 10, '#ff5a5a');
-    Kit.noise(0.25);
-    Kit.tone(160, 0.25, { to: 60, type: 'sawtooth' });
+    Kit.sound.play('crash');
   } else {
     bot.score += kind.points;
     fx.burst(x, BOT_Y, kind.color, item.kind === 'comet' ? 18 : 8);
     fx.pop(`+${kind.points}`, x, BOT_Y - 10, kind.color);
-    if (item.kind === 'comet') Kit.tune([784, 988, 1319], 0.05);
-    else Kit.tone(660 + bot.index * 120, 0.08, { to: 990 + bot.index * 120 });
+    if (item.kind === 'comet') Kit.sound.play('comet');
+    else Kit.sound.play('catch', { pitch: 3 * bot.index });
   }
 }
 
@@ -146,7 +145,7 @@ function caught(bot, item) {
 function updatePlay(dt) {
   const before = Math.ceil(timeLeft);
   timeLeft -= dt;
-  if (!Kit.attract && timeLeft <= LAST_SECONDS && Math.ceil(timeLeft) !== before && timeLeft > 0) Kit.tone(880, 0.05);
+  if (!Kit.attract && timeLeft <= LAST_SECONDS && Math.ceil(timeLeft) !== before && timeLeft > 0) Kit.sound.play('warn');
   spawnIn -= dt;
   if (spawnIn <= 0 && timeLeft > 1) {
     spawnItem();
@@ -176,7 +175,7 @@ function updatePlay(dt) {
   if (timeLeft <= 0) {
     mode = 'over';
     overFor = 0;
-    Kit.tune([523, 659, 784, 1047, 784, 1047], 0.1);
+    Kit.sound.play('win');
   }
 }
 

@@ -2,11 +2,15 @@
 //
 // It gives the game a low-resolution screen that fills the window with sharp
 // pixels, a pixel font, the players' input (gamepads, and a keyboard for a
-// test on a computer), synthesized sound, the join lobby, the map of the
-// control panel beside a word (Kit.control), small effects, and the frame
-// loop. Each sample game has its own copy of this
-// file, because a game folder must work alone (docs/game-standard.md).
-const Kit = (() => {
+// test on a computer), the join lobby, the map of the control panel beside a
+// word (Kit.control), small effects, and the fixed-step frame loop.
+// kit-audio.js (Kit.sound, Kit.music) and kit-feel.js (Kit.feel) load before
+// this file. The source of the kit is games/.kit/; scripts/sync-kit.sh
+// copies it into each game folder, because a game folder must work alone
+// (docs/game-standard.md). Change the kit in games/.kit/ only.
+(() => {
+  const Kit = (globalThis.Kit = globalThis.Kit || {});
+  if (!Kit.sound || !Kit.feel) throw new Error('kit.js: load kit-audio.js and kit-feel.js before kit.js');
   const WIDTH = 320;            // The screen in game pixels: 16:9.
   const HEIGHT = 180;
   const STEP = 1 / 60;          // The game moves in steps of this many seconds.
@@ -224,92 +228,99 @@ const Kit = (() => {
 
   // ------------------------------------------------------------- input
 
-  // The keyboard is for a test on a computer: Player 1 and Player 2 only.
+  const BUTTON_COUNT = 18;      // Indexes of the "standard" gamepad mapping: 0 to 17.
+  // The keyboard is for a test on a computer. Player 1: the arrows, Space
+  // for button 0, and the digit keys for the button of the same index.
+  // Player 2: W, A, S, D and F for button 0, G for button 1.
   const KEYBOARD = [
-    { left: 'ArrowLeft', right: 'ArrowRight', up: 'ArrowUp', down: 'ArrowDown', main: 'Space' },
-    { left: 'KeyA', right: 'KeyD', up: 'KeyW', down: 'KeyS', main: 'KeyF' },
+    { ArrowUp: 12, ArrowDown: 13, ArrowLeft: 14, ArrowRight: 15, Space: 0,
+      Digit0: 0, Digit1: 1, Digit2: 2, Digit3: 3, Digit4: 4, Digit5: 5, Digit8: 8, Digit9: 9 },
+    { KeyW: 12, KeyS: 13, KeyA: 14, KeyD: 15, KeyF: 0, KeyG: 1 },
   ];
   const keysDown = new Set();
+
+  /**
+   * One entry for each player. x and y are -1, 0 or 1. buttons[i] is true
+   * while button i is down; pressed[i] is true for the one step after it
+   * went down. A press that goes down and up between two steps still shows
+   * in pressed. main and mainPressed are buttons[0] and pressed[0]. pad is
+   * the gamepad as the kit read it last (null when there is none).
+   */
+  const inputs = Array.from({ length: MAX_PLAYERS }, () => ({
+    x: 0, y: 0, main: false, mainPressed: false, pad: null,
+    buttons: new Array(BUTTON_COUNT).fill(false),
+    pressed: new Array(BUTTON_COUNT).fill(false),
+  }));
+  // For each player: the buttons that went down since the last step, and the
+  // buttons that were down when the kit last looked.
+  const wentDown = inputs.map(() => new Array(BUTTON_COUNT).fill(false));
+  const wasDown = inputs.map(() => new Array(BUTTON_COUNT).fill(false));
+
   addEventListener('keydown', (event) => {
-    keysDown.add(event.code);
     if (event.code.startsWith('Arrow') || event.code === 'Space') event.preventDefault();
+    Kit.sound.unlock();
+    if (event.repeat || keysDown.has(event.code)) return;
+    keysDown.add(event.code);
+    KEYBOARD.forEach((keys, player) => {
+      if (keys[event.code] !== undefined) wentDown[player][keys[event.code]] = true;
+    });
   });
   addEventListener('keyup', (event) => keysDown.delete(event.code));
 
-  // One entry for each player: x and y are -1, 0 or 1; main is true while
-  // the main button is held; mainPressed is true for the one step in which
-  // it went down.
-  const inputs = Array.from({ length: MAX_PLAYERS }, () => (
-    { x: 0, y: 0, main: false, mainPressed: false }));
-
-  /** Read the gamepads and the keyboard into `inputs`. */
-  function poll() {
-    const pads = navigator.getGamepads();
-    inputs.forEach((input, index) => {
-      const pad = pads[index];
-      const keys = KEYBOARD[index] || {};
-      const button = (name) => Boolean(pad && pad.buttons[BUTTON[name]] && pad.buttons[BUTTON[name]].pressed)
-        || keysDown.has(keys[name]);
-      const stick = (axis) => (pad && Math.abs(pad.axes[axis]) > STICK_DEADZONE ? Math.sign(pad.axes[axis]) : 0);
-      input.x = (button('right') ? 1 : 0) - (button('left') ? 1 : 0) || stick(0);
-      input.y = (button('down') ? 1 : 0) - (button('up') ? 1 : 0) || stick(1);
-      const main = button('main');
-      input.mainPressed = main && !input.main;
-      input.main = main;
-    });
+  /** Return true when button `index` of `pad` is down. */
+  function padButton(pad, index) {
+    return Boolean(pad && pad.buttons[index] && pad.buttons[index].pressed);
   }
 
-  // ------------------------------------------------------------- sound
-
-  let audio = null;
-
-  /** Return the audio context, or null in a demo (a demo is silent). */
-  function audioContext() {
-    if (attract) return null;
-    if (!audio) audio = new AudioContext();
-    if (audio.state === 'suspended') audio.resume();
-    return audio;
+  /** Return true when player `player` holds button `index` on the keyboard. */
+  function keyButton(player, index) {
+    const keys = KEYBOARD[player];
+    if (!keys) return false;
+    for (const code in keys) if (keys[code] === index && keysDown.has(code)) return true;
+    return false;
   }
 
   /**
-   * Play one synthesized tone. `options`: to (slide to this frequency),
-   * type (oscillator type), volume (0 to 1), delay (seconds from now).
+   * Read the gamepads once a frame and remember each button that went down,
+   * so that a step gets it even when the frame has no step (a display above
+   * 60 Hz) or the press is shorter than a step.
    */
-  function tone(frequency, seconds, options = {}) {
-    const context = audioContext();
-    if (!context) return;
-    const { to = frequency, type = 'square', volume = 0.12, delay = 0 } = options;
-    const at = context.currentTime + delay;
-    const oscillator = context.createOscillator();
-    const gain = context.createGain();
-    oscillator.type = type;
-    oscillator.frequency.setValueAtTime(frequency, at);
-    oscillator.frequency.exponentialRampToValueAtTime(Math.max(1, to), at + seconds);
-    gain.gain.setValueAtTime(volume, at);
-    gain.gain.exponentialRampToValueAtTime(0.001, at + seconds);
-    oscillator.connect(gain).connect(context.destination);
-    oscillator.start(at);
-    oscillator.stop(at + seconds);
+  function sample() {
+    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+    let any = false;
+    for (let player = 0; player < MAX_PLAYERS; player++) {
+      const pad = pads[player] || null;
+      inputs[player].pad = pad;
+      for (let index = 0; index < BUTTON_COUNT; index++) {
+        const down = padButton(pad, index) || keyButton(player, index);
+        if (down && !wasDown[player][index]) wentDown[player][index] = true;
+        wasDown[player][index] = down;
+        any = any || wentDown[player][index];
+      }
+    }
+    if (any) Kit.sound.unlock();
   }
 
-  /** Play a burst of noise: a hit, a crash, a splat. */
-  function noise(seconds, volume = 0.2) {
-    const context = audioContext();
-    if (!context) return;
-    const buffer = context.createBuffer(1, Math.ceil(context.sampleRate * seconds), context.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length);
-    const source = context.createBufferSource();
-    const gain = context.createGain();
-    source.buffer = buffer;
-    gain.gain.value = volume;
-    source.connect(gain).connect(context.destination);
-    source.start();
+  /** Return -1, 0 or 1 for axis `axis` of `pad`. */
+  function stickAxis(pad, axis) {
+    return pad && Math.abs(pad.axes[axis]) > STICK_DEADZONE ? Math.sign(pad.axes[axis]) : 0;
   }
 
-  /** Play notes one after the other: a short tune for a start or a win. */
-  function tune(frequencies, noteSeconds = 0.09) {
-    frequencies.forEach((frequency, index) => tone(frequency, noteSeconds * 1.6, { delay: index * noteSeconds }));
+  /** Make `inputs` the state of this step: called at the start of each fixed step. */
+  function poll() {
+    inputs.forEach((input, player) => {
+      const { pad } = input;
+      for (let index = 0; index < BUTTON_COUNT; index++) {
+        input.buttons[index] = wasDown[player][index];
+        input.pressed[index] = wentDown[player][index];
+        wentDown[player][index] = false;
+      }
+      const held = input.buttons;
+      input.x = (held[BUTTON.right] ? 1 : 0) - (held[BUTTON.left] ? 1 : 0) || stickAxis(pad, 0);
+      input.y = (held[BUTTON.down] ? 1 : 0) - (held[BUTTON.up] ? 1 : 0) || stickAxis(pad, 1);
+      input.main = held[BUTTON.main];
+      input.mainPressed = input.pressed[BUTTON.main];
+    });
   }
 
   // ------------------------------------------------------------- lobby
@@ -337,7 +348,7 @@ const Kit = (() => {
           if (isIn) { startNow = true; return; }
           this.joined[index] = true;
           this.seconds = LOBBY_SECONDS;
-          tone(520 + index * 90, 0.12);
+          Kit.sound.play('join', { pitch: 2 * index });
         });
         if (!this.joined.includes(true)) return false;
         this.seconds -= dt;
@@ -373,15 +384,21 @@ const Kit = (() => {
 
   // ------------------------------------------------------------- effects
 
-  /** Make a set of effects: particles, text that floats up, and screen shake. */
+  /**
+   * Make a set of effects: particles, text that floats up, screen shake and
+   * a flash. Call update(dt) in each step (also in a hitstop, so that the
+   * effects move while the world stops), offset() for the shake when the
+   * world is drawn, and draw(ctx).
+   */
   function effects() {
     const PARTICLE_GRAVITY = 160;
     const POP_SECONDS = 0.8;
     const POP_RISE = 22;        // Game pixels per second.
-    const SHAKE_DECAY = 6;      // Larger stops the shake faster.
     let particles = [];
     let pops = [];
-    let shake = 0;
+    const shaker = Kit.feel.shake();
+    const flasher = Kit.feel.flash();
+    const offsetPair = [0, 0];
     return {
       /** Throw `count` square particles from (x, y). */
       burst(x, y, color, count = 10, speed = 70) {
@@ -396,55 +413,85 @@ const Kit = (() => {
       pop(string, x, y, color) {
         pops.push({ string, x, y, color, life: POP_SECONDS });
       },
-      /** Shake the screen by about `pixels`. */
+      /** Shake the screen by about `pixels` (Kit.feel.FEEL.shake.max at most). */
       shake(pixels) {
-        shake = Math.max(shake, pixels);
+        shaker.add(pixels);
+      },
+      /** Flash the whole screen in `color` (see Kit.feel.flash). */
+      flash(color, seconds) {
+        flasher.start(color, seconds);
       },
       /** Remove all effects, for a new round. */
       clear() {
         particles = [];
         pops = [];
-        shake = 0;
+        shaker.clear();
+        flasher.clear();
       },
+      /** Do one step. */
       update(dt) {
         particles.forEach((p) => { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += PARTICLE_GRAVITY * dt; p.life -= dt; });
         particles = particles.filter((p) => p.life > 0);
         pops.forEach((p) => { p.y -= POP_RISE * dt; p.life -= dt; });
         pops = pops.filter((p) => p.life > 0);
-        shake = Math.max(0, shake - shake * SHAKE_DECAY * dt - dt);
+        shaker.update(dt);
+        flasher.update(dt);
       },
-      /** The shake offset of this frame, for ctx.translate. */
+      /** The shake offset of this step, for ctx.translate(...offset()). */
       offset() {
-        return shake > 0.5 ? [Math.round((Math.random() - 0.5) * 2 * shake), Math.round((Math.random() - 0.5) * 2 * shake)] : [0, 0];
+        offsetPair[0] = shaker.x;
+        offsetPair[1] = shaker.y;
+        return offsetPair;
       },
+      /** Draw the particles, the texts and the flash. */
       draw(ctx) {
         particles.forEach((p) => { ctx.fillStyle = p.color; ctx.fillRect(Math.round(p.x), Math.round(p.y), 2, 2); });
         pops.forEach((p) => text(ctx, p.string, p.x, p.y, { color: p.color, align: 'center', shadow: '#000' }));
+        flasher.draw(ctx, WIDTH, HEIGHT);
       },
     };
   }
 
   // ------------------------------------------------------------- loop
 
+  const MAX_FRAME = 0.25;       // s: a longer frame (a hidden page) counts as this long.
+  const MAX_STEPS = 5;          // Steps in one frame at most; the rest of the time is dropped.
+  const SNAP = 0.002;           // s: a frame this near a whole number of steps counts as exact.
+
   /**
-   * Run the game: call update(dt) in fixed steps and draw() once a frame.
+   * Run the game: call update(dt) in fixed steps of STEP seconds and
+   * draw(alpha) once a frame. alpha (0 to 1) is how far the time is between
+   * the last step and the next; Kit.feel.drawX() uses it to draw a moving
+   * body smoothly on a display that is not 60 Hz.
+   * A frame within SNAP of a whole number of steps counts as exact, so that
+   * a 60 Hz display gets one step in each frame and not 0 or 2 at random.
+   * A slow frame runs MAX_STEPS steps at most, so that a slow computer
+   * slows the game and does not fall further behind.
    * A demo draws every second frame, to leave the processor to the menu.
    */
   function run(update, draw) {
-    let last = performance.now();
+    let last = null;
     let owed = 0;
     let frame = 0;
-    (function tick(now) {
-      owed += Math.min(0.1, (now - last) / 1000);
+    function tick(now) {
+      const elapsed = last === null ? STEP : Math.min(MAX_FRAME, (now - last) / 1000);
       last = now;
-      while (owed >= STEP) {
+      const whole = Math.round(elapsed / STEP);
+      owed += whole >= 1 && Math.abs(elapsed - whole * STEP) < SNAP ? whole * STEP : elapsed;
+      sample();
+      let steps = 0;
+      while (owed >= STEP - 1e-9 && steps < MAX_STEPS) {
         poll();
+        Kit.feel.nextStep();
         update(STEP);
         owed -= STEP;
+        steps += 1;
       }
-      if (!attract || frame++ % 2 === 0) draw();
+      if (owed >= STEP) owed = 0;   // The game is behind: drop the time it cannot catch up.
+      if (!attract || frame++ % 2 === 0) draw(Math.max(0, owed / STEP));
       requestAnimationFrame(tick);
-    })(last);
+    }
+    requestAnimationFrame(tick);
   }
 
   /** Return a random number from `low` up to `high`. */
@@ -452,5 +499,5 @@ const Kit = (() => {
     return low + Math.random() * (high - low);
   }
 
-  return { WIDTH, HEIGHT, MAP_WIDTH, MAP_HEIGHT, BUTTON, attract, panel, inputs, screen, text, textWidth, sprite, disc, playerColor, control, controlWidth, controlRow, tone, noise, tune, lobby, drawLobby, effects, run, random };
+  Object.assign(Kit, { WIDTH, HEIGHT, STEP, MAP_WIDTH, MAP_HEIGHT, BUTTON, attract, panel, inputs, screen, text, textWidth, sprite, disc, playerColor, control, controlWidth, controlRow, lobby, drawLobby, effects, run, random });
 })();

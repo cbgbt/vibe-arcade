@@ -2,7 +2,10 @@
 """check-games.py [FOLDER]: examine each game folder against docs/game-standard.md.
 
 FOLDER defaults to games/. The script prints one line for each defect and
-exits with status 1 when it finds one.
+exits with status 1 when it finds one. A game that uses the shared kit (its
+folder has a kit*.js file) must have the same kit files as FOLDER/.kit/, and
+its index.html must load them in the kit order, then sound.js if the game has
+one, then game.js (docs/sound-and-feel.md). scripts/sync-kit.sh makes the copies.
 """
 import json
 import re
@@ -22,6 +25,9 @@ ID = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 REMOTE = re.compile(r"""(?:src|href)\s*=\s*["'](?:https?:)?//""", re.IGNORECASE)
 LIMITS = {"title": 24, "description": 60}
 KNOWN = {"title", "players", "description", "genre", "year", "author", "accent", "cover", "demo"}
+# The kit files in the order a page loads them: kit.js needs the other two.
+KIT_ORDER = ("kit-audio.js", "kit-feel.js", "kit.js")
+SCRIPT = re.compile(r"""<script[^>]*\bsrc\s*=\s*["']([^"']+)["']""", re.IGNORECASE)
 
 
 def picture_size(path):
@@ -46,6 +52,9 @@ def check_game(folder):
     page = folder / "index.html"
     if REMOTE.search(page.read_text(errors="replace")):
         defects.append("index.html loads a file from the network")
+    for src in SCRIPT.findall(page.read_text(errors="replace")):
+        if not src.startswith("/") and "//" not in src and not (folder / src).is_file():
+            defects.append(f"index.html loads {src}, which is not in the folder")
 
     meta = {}
     meta_file = folder / "game.json"
@@ -90,12 +99,36 @@ def check_game(folder):
         pages = "".join(p.read_text(errors="replace") for p in folder.rglob("*.js"))
         if "arcade" not in pages:
             defects.append('demo is "attract" but the game does not read navigator.arcade.attract')
+    return defects + check_kit(folder, page.read_text(errors="replace"))
+
+
+def check_kit(folder, html):
+    """Return the defects of the kit copy and the script order of a game that uses the kit."""
+    if not any(folder.glob("kit*.js")):
+        return []
+    defects = []
+    source = folder.parent / ".kit"
+    names = sorted(p.name for p in source.glob("kit*.js"))
+    if sorted(KIT_ORDER) != names:
+        return [f"{source} must have exactly {', '.join(KIT_ORDER)}"]
+    for name in names:
+        copy = folder / name
+        if not copy.is_file():
+            defects.append(f"{name} is missing; run scripts/sync-kit.sh")
+        elif copy.read_bytes() != (source / name).read_bytes():
+            defects.append(f"{name} is not the same as games/.kit/{name}; change the kit in games/.kit/, then run scripts/sync-kit.sh")
+    for extra in sorted(p.name for p in folder.glob("kit*.js") if p.name not in names):
+        defects.append(f"{extra} is not a kit file; run scripts/sync-kit.sh")
+    expected = [*KIT_ORDER, *(["sound.js"] if (folder / "sound.js").is_file() else []), "game.js"]
+    scripts = [src for src in SCRIPT.findall(html) if src in expected]
+    if scripts != expected:
+        defects.append(f"index.html must load {', '.join(expected)} in this order")
     return defects
 
 
 def main():
     root = Path(sys.argv[1] if len(sys.argv) > 1 else Path(__file__).resolve().parent.parent / "games")
-    games = sorted(f for f in root.iterdir() if (f / "index.html").is_file())
+    games = sorted(f for f in root.iterdir() if (f / "index.html").is_file() and not f.name.startswith("."))
     failed = 0
     for folder in games:
         for defect in check_game(folder):

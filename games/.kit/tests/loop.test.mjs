@@ -1,0 +1,127 @@
+// loop.test.mjs: the fixed-step loop and the input of kit.js at display rates of 60, 120 and 50 Hz.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { load, STEP } from './load.mjs';
+
+/**
+ * Load the kit with a fake page: frames come when the test calls frame(ms),
+ * and keys when it calls key(type, code). `pads` is what getGamepads() returns.
+ */
+function fakePage() {
+  const listeners = {};
+  let callback = null;
+  const pads = [null, null, null, null];
+  const sandbox = load(['kit-audio.js', 'kit-feel.js', 'kit.js'], {
+    navigator: { getGamepads: () => pads },
+    addEventListener: (type, handler) => { listeners[type] = handler; },
+    requestAnimationFrame: (next) => { callback = next; },
+  });
+  const steps = [];
+  const alphas = [];
+  sandbox.Kit.run(
+    () => steps.push({ pressed: sandbox.Kit.inputs[0].mainPressed, held: sandbox.Kit.inputs[0].main }),
+    (alpha) => alphas.push(alpha));
+  return {
+    Kit: sandbox.Kit,
+    pads,
+    steps,
+    alphas,
+    /** Show one frame at time `ms`; return the number of steps it ran. */
+    frame(ms) {
+      const before = steps.length;
+      callback(ms);
+      return steps.length - before;
+    },
+    key(type, code) {
+      listeners[type]({ type, code, repeat: false, preventDefault() {} });
+    },
+  };
+}
+
+/** Return the steps of each frame for frame times `times` (ms). */
+function stepsPerFrame(page, times) {
+  return times.map((ms) => page.frame(ms));
+}
+
+test('a 60 Hz display with jitter gets exactly one step in each frame', () => {
+  const page = fakePage();
+  const times = [];
+  for (let i = 0; i < 600; i++) times.push(1000 + i * (1000 / 60) + ((i * 7919) % 11 - 5) * 0.15);
+  const counts = stepsPerFrame(page, times);
+  assert.deepEqual([...new Set(counts.slice(1))], [1]);
+});
+
+test('a 59.94 Hz display also gets one step in each frame', () => {
+  const page = fakePage();
+  const counts = stepsPerFrame(page, Array.from({ length: 600 }, (_, i) => 1000 + i * (1000 / 59.94)));
+  assert.deepEqual([...new Set(counts.slice(1))], [1]);
+});
+
+test('a 120 Hz display runs one step every two frames, and alpha goes between', () => {
+  const page = fakePage();
+  const counts = stepsPerFrame(page, Array.from({ length: 240 }, (_, i) => 1000 + i * (1000 / 120)));
+  const total = counts.slice(1).reduce((a, b) => a + b, 0);
+  assert.ok(Math.abs(total - 119.5) <= 1, `${total} steps in 1 s`);
+  assert.ok(counts.every((n) => n <= 1));
+  assert.ok(page.alphas.some((a) => a > 0.3 && a < 0.7));
+});
+
+test('a 50 Hz display runs 60 steps a second', () => {
+  const page = fakePage();
+  const counts = stepsPerFrame(page, Array.from({ length: 101 }, (_, i) => 1000 + i * 20));
+  const total = counts.slice(1).reduce((a, b) => a + b, 0);
+  assert.ok(Math.abs(total - 120) <= 1, `${total} steps in 2 s`);
+});
+
+test('a long stall runs at most 5 steps, then the game goes on at the normal rate', () => {
+  const page = fakePage();
+  page.frame(1000);
+  assert.equal(page.frame(1000 + 2000), 5);
+  assert.equal(page.frame(3000 + 1000 / 60), 1);
+});
+
+test('a key pressed and released between two steps still shows as one press', () => {
+  const page = fakePage();
+  page.frame(1000);
+  page.frame(1000 + 1000 / 60);
+  page.key('keydown', 'Space');
+  page.key('keyup', 'Space');
+  page.frame(1000 + 2000 / 60);
+  page.frame(1000 + 3000 / 60);
+  const presses = page.steps.filter((step) => step.pressed).length;
+  assert.equal(presses, 1);
+  assert.equal(page.steps.at(-2).pressed, true);
+  assert.equal(page.steps.at(-2).held, false);
+});
+
+test('a press in a frame without a step (120 Hz) shows in the next step, once', () => {
+  const page = fakePage();
+  page.frame(1000);
+  page.frame(1000 + 1000 / 60);   // One step.
+  page.key('keydown', 'Space');
+  assert.equal(page.frame(1000 + 1000 / 60 + 1000 / 120), 0);   // A frame with no step.
+  page.key('keyup', 'Space');
+  page.frame(1000 + 2000 / 60);
+  page.frame(1000 + 3000 / 60);
+  assert.equal(page.steps.filter((step) => step.pressed).length, 1);
+});
+
+test('a gamepad button that is held shows as pressed in one step only', () => {
+  const page = fakePage();
+  const pad = { buttons: Array.from({ length: 17 }, () => ({ pressed: false })), axes: [0, 0] };
+  page.pads[0] = pad;
+  page.frame(1000);
+  pad.buttons[0] = { pressed: true };
+  for (let i = 1; i <= 5; i++) page.frame(1000 + (i * 1000) / 60);
+  assert.deepEqual(page.steps.map((s) => s.pressed), [false, true, false, false, false, false]);
+  assert.ok(page.steps.slice(1).every((s) => s.held));
+});
+
+test('the digit keys are the buttons of Player 1', () => {
+  const page = fakePage();
+  page.frame(1000);
+  page.key('keydown', 'Digit4');
+  page.frame(1000 + 1000 / 60);
+  assert.equal(page.Kit.inputs[0].pressed[4], true);
+  assert.equal(page.Kit.inputs[0].buttons[4], true);
+});

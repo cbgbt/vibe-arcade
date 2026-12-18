@@ -63,7 +63,7 @@ function startRun(playing) {
   speed = START_SPEED;
   fx.clear();
   mode = 'run';
-  Kit.tune([330, 392, 494, 659]);
+  Kit.sound.play('go');
 }
 
 /** Add roofs to the right until the city reaches past the screen. */
@@ -129,8 +129,7 @@ function knockOut(runner) {
   runner.vy = -140;
   fx.shake(4);
   fx.burst(runner.screenX, runner.y - 8, PLAYER_COLORS[runner.index], 16, 90);
-  Kit.noise(0.25);
-  Kit.tone(300, 0.4, { to: 50, type: 'sawtooth' });
+  Kit.sound.play('fall');
 }
 
 /** Move one runner for one step. */
@@ -148,7 +147,7 @@ function updateRunner(runner, dt) {
     runner.onRoof = false;
     runner.jumpsLeft -= 1;
     fx.burst(runner.screenX, runner.y, '#d8fff0', 4, 30);
-    Kit.tone(runner.jumpsLeft ? 330 : 494, 0.1, { to: runner.jumpsLeft ? 660 : 988, volume: 0.07 });
+    Kit.sound.play(runner.jumpsLeft ? 'jump' : 'jump2');
   }
   if (!button.hold && runner.vy < -JUMP_CUT_SPEED) runner.vy = -JUMP_CUT_SPEED;
 
@@ -183,7 +182,7 @@ function updateRun(dt) {
   if (runners.every((runner) => runner.out && runner.y > Kit.HEIGHT + 40)) {
     mode = 'over';
     overFor = 0;
-    Kit.tune([523, 659, 784, 1047], 0.1);
+    Kit.sound.play('win');
   }
 }
 

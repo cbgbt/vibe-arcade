@@ -55,7 +55,7 @@ function startMatch(humans) {
   score = [0, 0];
   fx.clear();
   serve(Math.random() < 0.5 ? 0 : 1);
-  Kit.tune([330, 440, 554, 659]);
+  Kit.sound.play('go');
 }
 
 /** Put the players at home and hold the ball above the serving side. */
@@ -104,7 +104,7 @@ function updatePlayer(player, dt) {
   player.x = Math.max(low, Math.min(high, player.x + move.x * PLAYER_SPEED * dt));
   if (move.jump && player.y >= GROUND_Y) {
     player.vy = -PLAYER_JUMP;
-    Kit.tone(220, 0.1, { to: 440, volume: 0.06 });
+    Kit.sound.play('jump');
   }
   player.vy += PLAYER_GRAVITY * dt;
   player.y = Math.min(GROUND_Y, player.y + player.vy * dt);
@@ -152,7 +152,7 @@ function updateBall(dt) {
       // A ball that goes straight up would come down on the same head for all time.
       if (Math.abs(ball.vx) < STRAIGHT_UP_SPEED) ball.vx = (player.side === 0 ? 1 : -1) * Kit.random(15, 35);
       fx.burst(ball.x, ball.y, SIDE_COLORS[player.side], 5, 40);
-      Kit.tone(player.side === 0 ? 392 : 494, 0.09, { to: 600 });
+      Kit.sound.play('bump', { pitch: 4 * player.side });
       // A robot judges the next ball again, with a new error.
       players.forEach((p) => { p.error = Kit.random(-ROBOT_ERROR, ROBOT_ERROR); });
     }
@@ -163,7 +163,7 @@ function updateBall(dt) {
     ball.x = NET_X + side * (NET_HALF_WIDTH + BALL_RADIUS);
     ball.vx = side * Math.abs(ball.vx) * BOUNCE;
   } else if (bounceOffCircle(NET_X, NET_TOP, NET_HALF_WIDTH, 0, 0, 0)) {
-    Kit.tone(180, 0.05, { volume: 0.06 });
+    Kit.sound.play('net');
   }
 
   if (ball.y >= GROUND_Y - BALL_RADIUS) {
@@ -179,15 +179,15 @@ function pointFor(side) {
   fx.burst(ball.x, GROUND_Y, '#c9c4d6', 16, 80);
   fx.shake(3);
   fx.pop('POINT!', HOME_X[side], 70, SIDE_COLORS[side]);
-  Kit.noise(0.2);
+  Kit.sound.play('land');
   if (score[side] >= WIN_POINTS) {
     mode = 'over';
     overFor = 0;
-    Kit.tune([523, 659, 784, 1047, 784, 1047], 0.1);
+    Kit.sound.play('win');
   } else {
     mode = 'point';
     wait = POINT_PAUSE_SECONDS;
-    Kit.tune([659, 880], 0.08);
+    Kit.sound.play('point');
   }
 }
 

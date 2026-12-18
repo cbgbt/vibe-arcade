@@ -56,7 +56,7 @@ function startRound(humans) {
   timeLeft = ROUND_SECONDS;
   fx.clear();
   mode = 'play';
-  Kit.tune([392, 494, 587, 784]);
+  Kit.sound.play('go');
 }
 
 /** Give the tile at (column, row) to `painter`, if it is on the floor. */
@@ -83,8 +83,7 @@ function splat(painter) {
   fx.burst(FLOOR_X + painter.x, FLOOR_Y + painter.y, COLORS[painter.index], 26, 120);
   fx.shake(2);
   fx.pop('SPLAT!', FLOOR_X + painter.x, FLOOR_Y + painter.y - 12, '#ffffff');
-  Kit.noise(0.3);
-  Kit.tone(200, 0.3, { to: 800, type: 'triangle' });
+  Kit.sound.play('splat');
 }
 
 /** Choose where a robot goes next: a near star, or the nearest tile that is not its own. */
@@ -135,18 +134,18 @@ function updatePainter(painter, dt) {
 function updatePlay(dt) {
   const before = Math.ceil(timeLeft);
   timeLeft -= dt;
-  if (timeLeft <= LAST_SECONDS && Math.ceil(timeLeft) !== before && timeLeft > 0) Kit.tone(880, 0.05);
+  if (timeLeft <= LAST_SECONDS && Math.ceil(timeLeft) !== before && timeLeft > 0) Kit.sound.play('warn');
   starIn -= dt;
   if (starIn <= 0 && stars.length < STAR_LIMIT) {
     stars.push({ x: (Math.floor(Kit.random(1, COLUMNS - 1)) + 0.5) * TILE, y: (Math.floor(Kit.random(1, ROWS - 1)) + 0.5) * TILE });
     starIn = STAR_SECONDS;
-    Kit.tone(1200, 0.08, { to: 1600, volume: 0.05 });
+    Kit.sound.play('star');
   }
   painters.forEach((painter) => updatePainter(painter, dt));
   if (timeLeft <= 0) {
     mode = 'over';
     overFor = 0;
-    Kit.tune([523, 659, 784, 1047, 784, 1047], 0.1);
+    Kit.sound.play('win');
   }
 }
 
