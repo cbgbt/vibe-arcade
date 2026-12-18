@@ -1,25 +1,28 @@
 // sound.js: the songs and effects of Rooftop Dash, as data for Kit.sound.define().
 //
-// The music is chip dance music that is centered on its bass, for a night
+// The music is chip dance music in which the bass is the melody, for a night
 // chase over the roofs: F# minor, 156 beats a minute, and faster with the run
 // (the game sets the tempo to 172 at the top speed).
 //
-// - main: the run. A gritty wave bass that changes its voice from note to
-//   note, jumps octaves, slides, and is cut hard by the kick (kick and bass
-//   share one channel, as on a Game Boy); a thin pulse bass with a duty
-//   "bite"; claps on 2 and 4 and off-beat hats. Over it a lead hook that
-//   trades the foreground with the bass in 8-bar blocks. The speed of the run
-//   brings in the chord stabs and arpeggios (layer 1) and an echo of the lead
-//   (layer 2).
-// - lobby: the hook at half speed over a half-time beat, soft.
-// - countin: three beats, the hook's first notes, the bass climbing to the run.
+// - main: the run. The hook is a riff of the bass voices (five static,
+//   dirty waves: clipped, hollow, folded, nasal, wide; the line switches
+//   between them note by note), cut hard by the kick: kick and bass
+//   share one channel, as on a Game Boy, and that channel is the song's lead.
+//   Each bar is a call and a response inside one line: the bass states two
+//   beats, a high voice or the pulse bass throws back a short answer (a
+//   two-note reply, a ratchet, a zip), and the bass takes the line up again.
+//   Above it the high channels mostly drive: claps, off-beat hats, off-beat
+//   chips. The speed of the run brings in the chips (layer 1) and an echo of
+//   the answers (layer 2). The high lead sings only in one section, as the
+//   contrast.
+// - lobby: the same hook over a half-time beat, so that its notes ring.
+// - countin: three beats, the hook's first call, three blips for the count.
 // - win, over: two bars each that quote the hook, in F# major and in F# minor.
 //
-// The hook (bar 1 of the run): a note, its lower neighbor and the note again,
-// a climb of a third, a step down, and a fall of a fifth to the seventh of
-// the chord, in the rhythm 3-3-2-2-2-4 sixteenths. The run states it, answers
-// it over the next chords, sequences it up, inverts it at the peak of the
-// second A, and the bridge carries the same rhythm to the top of the song.
+// The hook (bar 1 of the run): the root struck hard with an octave blip, its
+// octave clipped short in the folded voice, a hollow step down that bends in,
+// and a held fifth below cut dead by the kick; then a high two-note answer. Each note has its own length,
+// attack and inflection on purpose.
 //
 // The effects use the same voices and keep to F# minor where they have a
 // pitch. docs/sound-and-feel.md tells the format, the level classes and the
@@ -36,335 +39,310 @@
     return bars('- . . . . . . . . . . . . . . .', ...Array(count - 1).fill('. . . . . . . . . . . . . . . .'));
   }
 
-  /** Return the rows of `text` at half speed: each row is followed by a '.', so that one bar becomes two. */
-  function augment(text) {
-    return text.split(' | ').map((bar) => {
-      const rows = bar.trim().split(/\s+/).flatMap((row) => [row, '.']);
-      return `${rows.slice(0, 16).join(' ')} | ${rows.slice(16).join(' ')}`;
-    }).join(' | ');
+  /** Return a bar with each note in the instrument `name` (a note with no instrument of its own takes the channel's). */
+  function inVoice(bar, name) {
+    return bar.replace(/([A-G][#b]?\d)(?=[=^_*%,\s]|$)/g, `$1:${name}`);
   }
 
-  // ------------------------------------------------------------ the lead
+  /** `count` copies of one bar, as a list. */
+  const repeat = (bar, count) => Array(count).fill(bar);
 
-  // A: the hook, its answer, its sequence up, and a half close on C#7; then
-  // the hook with a higher end, and a turnaround (Amaj7, C#7) back to F#m.
-  // Chords: F#m9 | Dmaj7 | Bm9 | C#7sus4 C#7 || F#m9 | Dmaj7 | Bm7 E7 | Amaj7 C#7
-  const LEAD_A = [
-    'A5 . . G#5 . . A5 . C#6 . B5 . E5 . - .',
-    'F#5 . . E5 . . F#5 . A5 . C#6 . . . B5 A5,B5',
-    'C#6 . . B5 . . C#6 . E6 . D6 . A5 . . G#5,A5',
-    'B5 . . A5 . . F#5 . F5 . G#5 . B5,C#6,B5,G#5 . F5 -',
-    'A5 . . G#5 . . A5 . C#6 . E6 . D6 C#6 . -',
-    'B5 . . A5 . . F#5 . A5 . E5 . F#5 . G#5,A5 B5',
-    'D6 . . C#6 . . B5 . G#5 . B5 . D6 . . C#6',
-    '. . . . B5 . A5 . G#5 . F5 . G#5 . B5 -',
-  ];
-  // A': the hook with a run, the answer climbing, the sequence to F#6, a scale
-  // run to a b9; then the hook inverted (the peak, F#6), a fall, and a full
-  // close on F#m that hands the foreground to the bass.
+  /** Return a bar of the hook channel with the kicks on beats 2 and 4 taken out: a half-time beat, so that the notes before them ring on. */
+  function halfTime(bar) {
+    return bar.split(/\s+/).map((row, i) => (row === 'k' && (i === 4 || i === 12) ? '.' : row)).join(' ');
+  }
+
+  // Marks in the rows: =n a length in rows (=0.5 a clipped 32nd), ^n a bend in
+  // from n semitones below (negative: above), _n a fall at the end, * vibrato
+  // (it starts late), %n an accent or a ghost, @table a change of timbre or
+  // pitch inside the note, A>B a slide. Bass voices: gr clipped (the
+  // channel's own), ho hollow, pl folded, re nasal, wo wide, sw a swell (all
+  // static waves but the swell).
+
+  // ------------------------------------------------------------- the hook
+  // Kicks on the four beats leave three 16ths after each kick: the bass calls
+  // in the first two beats, a high voice answers in the third, the bass (or
+  // the pulse bass) leads into the next bar in the fourth.
   // Chords: F#m9 | Dmaj7 | Bm9 | C#7 || F#m9 | Dmaj7 | G#m7b5 C#7 | F#m9
-  const LEAD_A2 = [
-    'A5 . . G#5 . . A5 . C#6 . B5 . E5 . F#5,G#5 A5,C6',
-    'C#6 . . A5 . . F#5 . A5 . C#6 . E6 . . -',
-    'D6 . . C#6 . . D6 . F6,F#6 . E6 . B5 . . C#6,B5',
-    'A5 . . G#5 . . F5 . C#5,D5 E5,F5 G#5 . B5 . C#6>D6 .',
-    'C#6 . . D6 . . C#6 . A5 . B5 . F#6 . . .',
-    'E6 . . C#6 . . A5 . F#5 . A5 . E5 . . .',
-    'D6 . . B5 . . G#5 . F5 . G#5 . B5 . A5 G#5',
-    'F#5* . . . . . . . - . . . . . . .',
+  const HOOK = [
+    'k F#2@blip=1.5 . F#3:pl=0.5 k E3:ho^1 C#3=2 . k . . . k A2:pl=0.5 B2:ho%60 C#3>D3%60',
+    'k D3=1 D3:re%45 A3:pl=0.5 k F#3:ho E3=1 - k . . . k . . .',
+    'k B2 D3:pl=0.5 F#3:ho k A3:wo=3 . . k . . . k G#3:pl=0.5 F#3:ho E3_1',
+    'k C#3=0.5 C#2:re C#3:pl k F3:ho G#3:pl B3:ho=0.5 k C#4:pl B3:ho G#3 k F3:re . E3>F#3%60',
+    'k F#2@blip=1.5 F#2%40 F#3:pl=0.5 k E3:ho^1 C#3=2 . k . . . k C#3:pl=0.5 B2:ho%60 C#3>D3%60',
+    'k D3=1 D3:re%45 A3:pl=0.5 k F#3:ho E3=1 - k . . . k . . .',
+    'k G#2:wo=1.5 . B2:pl k D3:ho C#3=1.5 . k . . . k B2:re G#2:ho F2%70',
+    'k F#3:wo* . . . . . - . . k C#3:pl=0.5 . E3:ho - E3>F#3%60',
   ];
-  // B: the bass has the foreground; the lead answers it with short ratchets,
-  // zips and slides in the second half of every other bar.
-  // Chords: F#m | F#m | Dmaj7 | E || F#m | F#m | Bm7 | C#7
-  const LEAD_B = [
+  // The answers of the high voice, in the third beat (and a zip in bar 4);
+  // in bar 8 two square notes bridge the wide voice to the folded one.
+  const ANSWER = [
+    '- . . . . . . . . C#6=0.5 E6_2=1.5 . . . . .',
+    '. . . . . . . . . A5,C#6 B5=1 . . . . .',
+    '. . . . . . . . . D6@rat=2 . . . . . .',
+    '. . . . . . . . . . . . . . C#6,G#5,F5,C#5 .',
+    '. . . . . . . . . C#6@rat=1.5 . E6=0.5 . . . .',
+    '. . . . . . . . . A5^2=1 . F#5=0.5 . . . .',
+    '. . . . . . . . . F5^2=1 . G#5=0.5 . . . .',
+    '. . . . . . . . A4:sq=0.5 B4>C#5:sq . . C#6,F#6=1 . - .',
+  ];
+  // The pulse bass: a clipped octave a 16th after the call in bars 2, 3, 6
+  // and 7, the run of bar 4, and the last beat of bars 2 and 6, where the
+  // bass channel is silent.
+  const PULSE = [
     '- . . . . . . . . . . . . . . .',
-    '. . . . . . . . C#6@rat . . B5,A5 F#5 . A5>B5 -',
-    '. . . . . . . . . . . . A6,F#6,D6,A5 - . .',
-    '. . . . . . . . B5@rat . . G#5,A5 B5 . E6>D6 -',
+    '. . D4=0.5 . . . . . . . . . . D4=0.5 C#4 B3^-1',
+    '. . B3=0.5 . . A4=2 . . . . . . . . . .',
+    '. C#4=0.5 . . . F4 G#4 B4=0.5 . C#5=1 . . . . . .',
     '. . . . . . . . . . . . . . . .',
-    '. . . . . . . . C#6@rat . . E6,C#6 A5 . C#6>E6 -',
-    '. . . . . . . . . . . . B5,C#6,D6,E6 F#6 . -',
-    'F5 . G#5 . B5 . D6 . C#6 . B5 . G#5 . B5,C#6 D6,D#6',
+    '. . D4=0.5 . . . . . . . . . . E4=0.5 D4 G#3^1',
+    '. . G#3=0.5 . . . C#4=1.5 . . . . . . . . .',
+    '. F#4* . . . . - . . . . . . . . .',
   ];
-  // C: the bridge in the light of the relative major; the hook's rhythm in
-  // sequence, down through E6 and C#m7, the secondary dominant F#7, and the
-  // peak of the song (A6) over Bm9, then a close on C#7b9.
-  // Chords: Dmaj7 | E6 | C#m7 | F#7 || Bm9 | E9 | Amaj7 Dmaj7 | G#m7b5 C#7b9
-  const LEAD_C = [
-    'E6 . . C#6 . . D6 . E6 . F#6 . E6 . A5 .',
-    'B5 . . G#5 . . A5 . B5 . C#6 . B5 . G#5 .',
-    'G#5 . . E5 . . F#5 . G#5 . B5 . . . A5 A#5',
-    '. . . C#6 . . E6 . . . D6 . C#6 . A#5 .',
-    'D6 . . A6 . . F#6 . E6 . D6 . C#6 . . .',
-    'B5 . . D6 . . F#6 . E6 . D6 . B5 . G#5 .',
-    'A5 . . C#6 . . E6 . F6 F#6 . . E6 . C#6 .',
-    'B5 . . D6 . . G#5 . F5 . G#5 . B5 . D6 -',
+  // The second pass of the hook: the answers move into the pulse bass (the
+  // middle of the line), and the high voice answers with zips an octave up.
+  const ANSWER2 = [
+    '- . . . . . . . . . . . . . . .',
+    '. . . . . . . . . F#6,A6 . . . . . .',
+    '. . . . . . . . . . . A4:sq,G#4:sq - . . .',
+    '. . . . . . . . . . . . . . C#6,G#5,F5,C#5 .',
+    '. . . . . . . . . . . . . . . .',
+    '. . . . . . . . . E6,C#6=0.5 . . . . . .',
+    '. . . . . . . . . . . . D4:sq=0.5 . . .',
+    '. . . . . . . . A4:sq=0.5 B4>C#5:sq . . C#6,F#6=1 . - .',
   ];
-  // The stop bar of the breakdown: silence, then a run of 64ths into the hook.
-  const LEAD_STOP = '- . . . . . . . . . . . C#5,E5,F#5,G#5 . - .';
+  const PULSE2 = [
+    '- . . . . . . . . C#5=0.5 E5_2=1.5 . . . . .',
+    '. . D4=0.5 . . . . . . . . . . D4=0.5 C#4 B3^-1',
+    '. . B3=0.5 . . A4=2 . . . D5@rat=2 . . . . . .',
+    '. C#4=0.5 . . . F4 G#4 B4=0.5 . C#5=1 . . . . . .',
+    '. . . . . . . . . C#5@rat=1.5 . E5=0.5 . . . .',
+    '. . D4=0.5 . . . . . . . . . . E4=0.5 D4 G#3^1',
+    '. . G#3=0.5 . . . C#4=1.5 . . F4^2=1 . G#4=0.5 . . . .',
+    '. F#4* . . . . - . . . . . . . . .',
+  ];
 
-  // ------------------------------------------------------------ the bass
-  // Kick and bass share the channel: 'k' cuts the note that sounds, and the
-  // bass comes back one 16th later with a new note. Voices: gr gritty (the
-  // channel's own), ho hollow, pl pluck (A2 and up), re reedy, sw swell.
-
-  // A: the bass under the hook: four on the floor, a root after each kick,
-  // an octave or a chord tone in the hollow and pluck voices, a walk into
-  // the next chord.
-  const BASS_A = [
-    'k F#2 F#2 F#3 k F#2 . F#2 k F#2 F#2 A2:pl k F#2 E2>F#2 C#3:ho',
-    'k D3 D3 D2 k D3 . D3 k D3 D3 F#3:pl k D3 C#3>D3 A2:ho',
-    'k B2^1 B2 B3:ho k B2 . B2 k B2 B2 B2>B3 k B2 A2>B2 F#3:ho',
-    'k C#3 C#3 C#2 k C#3 . F#3:pl k C#3 C#3 F3:pl k C#3 G#2:ho E3>F#3',
-    'k F#2 F#2 F#3 k F#2 . F#2 k F#2 F#2>F#3 F#2 k A2:pl B2:pl C#3:pl',
-    'k D3^2 D3 D2 k D3 . A3:ho k D3 D3 F#3:pl k E3>D3 D3 C#3:ho',
-    'k B2 B2 B3 k B2 . D3:pl k E2 E2 E3:ho k E2 E2 G#2:re',
-    'k A2 A2 A3 k A2 . C#3:pl k C#3 C#3 C#2:re k C#3 G#3:ho C#3>F#2',
+  // ------------------------------------------------------------ the run
+  // The bass runs alone through the chords under a broken kick; the high
+  // channels only drive. Chords: F#m | F#m | D | E || F#m | F#m | Bm | C#7
+  const RUN = [
+    'k F#2^1 A2:pl=0.5 C#3:ho E3 F#3:wo=1 k E3:pl=0.5 C#3 - k B2:ho C#3=0.5 A2:pl - F#2^2',
+    'k F#3:wo=1.5 . k F#2 G#2:re A2:pl B2:ho k C#3=0.5 - k E3:ho^1 F#3:pl=0.5 A3:ho G#3_1',
+    'k D3 D3%40 F#3:pl=0.5 A3:ho C#4:pl=0.5 k A3:wo=2 . . k D3:re=0.5 E3:ho F#3 - D3^2',
+    'k E2^2%70 E3:pl=0.5 k G#2:ho B2 D3:pl=0.5 E3:ho k D3=0.5 B2:re k G#2:wo=2 . E3:pl F2>F#2%60',
+    'k F#2^1 A2:pl=0.5 C#3:ho E3 F#3:wo=1 k G#3:pl=0.5 A3:ho - k C#4:pl=0.5 B3:ho A3 G#3:ho F#3^1',
+    'k F#3:wo=1.5 . k E3:pl=0.5 C#3:ho A2 - k F#2 F#2%40 k A2:pl=0.5 B2:ho C#3 B2:re_1',
+    'k B2^2 D3:pl=0.5 F#3:ho A3 B3:pl=0.5 k A3:wo=2 . . k F#3:ho=0.5 E3 D3:pl - C#3^1',
+    'k C#3=0.5 F3:pl k G#3:ho B3:pl k C#4:pl k B3:ho k G#3 k F3:re k E3>F#3:ho%60',
   ];
-  // A': more octave jumps and a beat with a longer gap after the kick.
-  const BASS_A2 = [
-    'k F#2 F#3 F#2 k . F#2 F#2 k F#2 F#3:ho F#2 k F#2 A2:pl C#3:pl',
-    'k D3 D2 D3 k . D3 D3 k D3 D2:re D3 k D3 E3:pl F#3:pl',
-    'k B2 B3 B2 k . B2 B2 k B2 B3:ho B2 k B2 C#3:pl D3:pl',
-    'k C#3 C#2 C#3 k . C#3 C#3 k F3:pl G#3:pl C#3 k D3>C#3 C#3 G#2:re',
-    'k F#2 F#3 F#2 k . F#2 F#2 k F#2 F#3:ho F#2 k E3:pl F#3:pl C#3',
-    'k D3 D2 D3 k . D3 D3 k D3 D2:re D3 k C#3:pl B2:pl A2:pl',
-    'k G#2 G#3 G#2 k . G#2 B2:pl k C#3 C#2:re C#3 k F3:pl G#3:pl B3:pl',
-    'k F#2 F#3:ho F#2 k F#2 F#2 F#2 k F#3:ho E3:ho C#3:pl k A2:ho G#2 F#2>F#3',
+  // Square bridges: one or two plain square notes in the gap where one bass
+  // voice ends and another begins, carrying the line from one to the next.
+  const RUN_BRIDGES = [
+    '- . . . . . . . . E5:sq,D5:sq - . . . . .',
+    '. . . . . . . . . . D5:sq=0.5 . . . . .',
+    '. . . . . . . . . . . . . . . .',
+    '. . . . . . . . . . . . . . . .',
+    '. . . . . . . . . B4:sq=0.5 . . . . . .',
+    '. . . . . . . . . . . . . . . .',
+    '. . . . . . . . . . . . . . E5:sq=0.5_1 -',
+    '. . . . . . . . . . . . . . . .',
   ];
-  // B: the bass in front. A broken kick (on 1, then on changing 16ths) cuts a
-  // bass on most 16ths; it climbs and sings in the second bar of each pair.
-  const BASS_B = [
-    'k F#2^2 F#2 F#3:ho F#2 F#2 k F#2 F#3 F#2 k F#2>F#3 F#2 C#3:ho E3:ho F#2',
-    'k F#2 A2:pl k F#2 F#2 F#3:ho G#3:ho k A3:ho G#3:ho k F#3:ho F#2 E2>F#2 C#3:ho',
-    'k D3 D3 D2:re D3 D3 k D3 A3:ho D3 k D2>D3:re D3 C#3:pl A2:pl D3',
-    'k E2 E3 k E2 E2 B2:pl E3:pl k G#2:re B2:re k E2 E3 D3:pl F2>F#2',
-    'k F#2^2 F#2 F#3:ho F#2 F#2 k F#2 F#3 F#2 k F#2>F#3 F#2 A3:ho G#3:ho E3:ho',
-    'k F#2 F#3 k F#2 F#2 C#3:pl E3:pl k F#2@blip F#2 k B2:ho A2:ho G#2:re A2:re',
-    'k B2^2 B2 B3:ho B2 B2 k B2 D3 B2 k B2>B3 B2 F#3:ho A3:ho B2',
-    'k C#3 C#2:re k C#3 F3:pl k G#3:ho k B3:pl k C#3 k C#4:ho k G#2:re',
-  ];
-  // C: four on the floor again; the bass walks with chromatic approach notes
-  // into each new chord under the bridge.
-  const BASS_C = [
-    'k D3 D3 A2 k D3 . D2:re k D3 D3 F#3:ho k E3:ho D3 D#3>E3',
-    'k E2 E2 E3 k E2 . C#3:pl k E2 E2 B2:ho k G#2:ho B2 C3>C#3',
-    'k C#3 C#3 C#2 k C#3 . E3:pl k C#3 C#3 G#2:ho k B2:ho G#2 F2>F#2',
-    'k F#2 F#2 F#3 k F#2 . A#2:pl k F#2 F#2 E3:ho k E3:ho C#3:ho A#2',
-    'k B2 B2 B3 k B2 . D3:pl k B2 B2 F#3:ho k A2:ho B2 D#3>E3',
-    'k E2 E2 E3 k E2 . G#2:re k E2 E2 D3:ho k F#3:ho E3 G#2>A2',
-    'k A2 A2 A3 k A2 . C#3:pl k D3 D3 D2:re k F#3:pl D3 A2>G#2',
-    'k G#2 G#2 G#3 k G#2 . D3:pl k C#3 C#3 C#2:re k D3:pl F3:pl G#3:pl',
-  ];
-  // D: the breakdown, bass and kick alone. A swell after a kick on 1 and 3,
-  // then more kicks bar by bar, a roll, and a bar of silence.
-  const BASS_D = [
-    'k . F#2:sw . . . F#2 F#3 k . F#2:sw . . F#2 F#2 C#3:ho',
-    'k . F#2:sw . . . F#2 E3:pl k . F#2:sw . . F#2 E2>F#2 A2:ho',
-    'k . D3:sw . . . D3 D2:re k . D3:sw . . D3 D3 A3:ho',
-    'k . D3:sw . . . D3 C#3:pl k . D3:sw D3 k D3 E3:pl F#3:ho',
-    'k B2 B2 B3:ho . B2 B2 . k B2 B2 F#3:ho k B2 A2>B2 B2',
-    'k C#3 C#3 C#2:re k C#3 C#3 F3:pl k C#3 C#3 G#2:re k C#3 B2>C#3 C#3',
-    'k C#3 k C#3 k C#3 k F3:pl k G#3:ho k C#3 k k k k',
+  // The pulse bass doubles the wide voice's notes of the run an octave up.
+  const RUN_PULSE = [
+    '- . . . . F#4=1 . . . . . . . . . .',
+    '. F#4=1.5 . . . . . . . . . . . . . .',
+    '. . . . . . . A4=2 . . . . . . . .',
+    '. . . . . . . . . . . . G#3=2 . . .',
+    '. . . . . F#4=1 . . . . . C#5=0.5 . . . .',
+    '. F#4=1.5 . . . . . . . . . . . . . .',
+    '. . . . . . . A4=2 . . . . . . . .',
     '- . . . . . . . . . . . . . . .',
   ];
-  // E: the hook returns over a new bass: a broken kick in every bar, the bass
-  // on almost every 16th, a pitch blip on some roots.
-  const BASS_E = [
-    'k F#2^2 F#2 F#3:ho F#2 F#2 k C#3 F#2 F#2 k F#2@blip F#2 F#3:ho F#2 E2>F#2',
-    'k D3 D2 k D3 D3 A2:pl F#3:ho k C#3:pl D3 k D2>D3 D3 A2:ho C#3:ho',
-    'k B2^2 B2 B3:ho B2 B2 k F#3 B2 B2 k B2@blip B2 B3:ho A3:ho G#3:ho',
-    'k C#3 C#2 k C#3 C#3 F#3:pl F3:pl k C#3 C#3 k G#3:ho F3:ho C#3 G#2:re',
-    'k F#2 F#2 F#3:ho F#2 F#2 k C#3 F#2 F#2 k F#2@blip A3:ho G#3:ho F#3:ho C#3',
-    'k D3 D2 k D3 D3 A2:pl F#3:ho k C#3:pl D3 k D2>D3 D3 E3:pl C#3:pl',
-    'k B2 B2 B3:ho B2 A2 k E2 E2 E3:ho k E2 E2 G#2:re B2:re D3:re',
-    'k A2 A3:ho k C#3:pl E3:pl k A2 k C#3 k F3:pl k G#3:ho k C#3>F#2',
+
+  // ------------------------------------------- the song (the contrast)
+  // The high lead sings over the hook's chords; the bass goes back to the
+  // root and its octave under it. Chords: F#m9 | Dmaj7 | Bm9 | C#7sus4 C#7 ||
+  // F#m9 | Dmaj7 | Bm7 E7 | Amaj7 C#7
+  const SONG = [
+    'A5=2 . G#5^1 . . A5=1.5 . C#6 . B5_1=1.5 . E5* . . - .',
+    'F#5=1.5 . E5 . . F#5=0.5 . A5 . C#6* . . . . B5=0.5 A5,B5',
+    'C#6=2 . B5 . . C#6=0.5 . E6^2 . D6=1.5 . A5* . . . G#5,A5',
+    'B5=2 . A5 . . F#5=1.5 . F5 . G#5 . B5,C#6,B5,G#5 . F5_1 . -',
+    'A5=2 . G#5^1 . . A5=1.5 . C#6 . E6=1.5 . D6=0.5 C#6* . . -',
+    'B5=1.5 . A5 . . F#5=0.5 . A5 . E5=1.5 . F#5 . . G#5,A5 B5',
+    'D6=2 . C#6 . . B5=1 . G#5^1 . B5 . D6* . . . C#6',
+    '. . . . B5=1.5 . A5 . G#5=0.5 . F5 . G#5 . B5_2 -',
+  ];
+  const SONG_BASS = [
+    'k F#2 . F#3:pl=0.5 k F#2 . . k F#2=1 . A2:pl=0.5 k F#2 E2>F#2%60 .',
+    'k D3 . D2:re=0.5 k D3 . . k D3=1 . F#3:pl=0.5 k D3 C#3>D3%60 .',
+    'k B2 . B3:ho=0.5 k B2 . . k B2=1 . D3:pl=0.5 k B2 A2>B2%60 .',
+    'k C#3 . C#2:re=0.5 k C#3 . . k C#3=1 . F3:pl=0.5 k C#3 G#2:ho .',
+    'k F#2 . F#3:pl=0.5 k F#2 . . k F#2=1 . A2:pl=0.5 k F#2 E2>F#2%60 .',
+    'k D3 . D2:re=0.5 k D3 . . k D3=1 . F#3:pl=0.5 k D3 C#3>D3%60 .',
+    'k B2 . B3:ho=0.5 k B2 . . k E2=1%70 . G#2:ho=0.5 k E2%70 D#2>E2%60 .',
+    'k A2 . A3:ho=0.5 k A2 . . k C#3=1 . F3:pl=0.5 k C#3 G#2:ho C#3>F#2%60',
   ];
 
-  // ------------------------------------------------------- the pulse bass
-  // A thin pulse an octave over the bass, with a duty bite at each attack:
-  // off-beat eighths under the hook, the bass's own figures when it leads.
-  const PULSE_A = [
-    '. . F#3 . . . A3 . . . F#3 . . . E3 .',
-    '. . D3 . . . F#3 . . . D3 . . . C#3 .',
-    '. . B3 . . . D3 . . . B3 . . . A3 .',
-    '. . C#3 . . . F#3 . . . F3 . . . G#3 .',
-    '. . F#3 . . . A3 . . . F#3 . . . C#3 .',
-    '. . D3 . . . F#3 . . . D3 . . . E3 .',
-    '. . B3 . . . D3 . . . E3 . . . D3 .',
-    '. . A3 . . . C#3 . . . C#3 . . . B3 .',
-  ];
-  const PULSE_B = [
-    '. F#3 . F#4 . E4 . F#3 F#4 . . F#3>F#4 . C#4 E4 .',
-    '. F#3 A3 . F#3 F#4 . G#4 . A4 G#4 . F#4 E4 E4 C#4',
-    '. D4 . D3 . A3 . D4 C#4 . . D3>D4 . F#4 A4 .',
-    '. E3 E4 . E3 B3 E4 . . G#3 B3 . E4 D4 E4 F4',
-    '. F#3 . F#4 . E4 . F#3 F#4 . . F#3>F#4 . A4 G#4 E4',
-    '. F#3 F#4 . F#3 C#4 E4 F#4 . F#3 A3 . B3 A3 G#3 A3',
-    '. B3 . B4 . A4 . B3 D4 . . B3>B4 . F#4 A4 .',
-    '. C#4 C#3 . C#4 F4 . G#4 . B4 . C#4 . C#4 . G#3',
-  ];
-  const PULSE_E = [
-    '. F#3 F#4 . A3 F#3 . C#4 F#3 E4 . F#3 F#4 . E4 C#4',
-    '. D4 D3 . D4 A3 D4 F#4 . D4 C#4 . D3>D4 . A3 C#4',
-    '. B3 B4 . D4 B3 . F#4 B3 C#4 . B3 B4 . A4 G#4',
-    '. C#4 C#3 . C#4 F#4 C#4 F#4 . C#4 F4 . G#4 F4 C#4 G#3',
-    '. F#3 F#4 . A3 F#3 . C#4 F#3 E4 . F#3 A4 G#4 F#4 C#4',
-    '. D4 D3 . D4 A3 D4 F#4 . D4 C#4 . D3>D4 . E4 C#4',
-    '. B3 B4 . D4 A3 . E3 E4 . . G#3 B3 D4 E4 G#3',
-    '. A3 A4 . C#4 E4 . A3 . C#4 . F4 . G#4 . C#4',
+  // --------------------------------------------------------- the breakdown
+  // Bass and kick alone: a swell after a kick on 1 and 3, then more kicks bar
+  // by bar, a roll, a bar of silence and a run of 64ths into the hook.
+  const BREAK = [
+    'k . F#2:sw . . . F#2=1 F#3:pl=0.5 k . F#2:sw . . F#2%50 F#2 C#3:ho',
+    'k . F#2:sw . . . F#2=1 E3:pl=0.5 k . F#2:sw . . F#2 E2>F#2%60 A2:ho',
+    'k . D3:sw . . . D3=1 D2:re k . D3:sw . . D3%50 D3 A3:ho',
+    'k . D3:sw . . . D3=1 C#3:pl=0.5 k . D3:sw D3 k D3 E3:pl=0.5 F#3:ho',
+    'k B2 B2%40 B3:ho . B2 B2=0.5 . k B2 B2 F#3:ho k B2 A2>B2%60 B2',
+    'k C#3 C#3%40 C#2:re k C#3 C#3=0.5 F3:pl k C#3 C#3%40 G#2:re k C#3 B2>C#3%60 C#3',
+    'k C#3 k C#3:ho k C#3 k F3:pl k G#3:ho k C#3 k k k k',
+    '- . . . . . . . . . . . C#3:pl,E3:pl,F#3:ho,A3:ho G#3:ho_1=1 . .',
   ];
 
-  // C: the guide tones of the bridge's chords (thirds and sevenths) on the off-beats.
-  const PULSE_C = [
-    '. . F#3 . . . C#4 . . . F#3 . . . A3 .',
-    '. . G#3 . . . C#4 . . . G#3 . . . B3 .',
-    '. . E3 . . . B3 . . . E3 . . . G#3 .',
-    '. . A#3 . . . E4 . . . A#3 . . . C#4 .',
-    '. . D4 . . . A3 . . . D4 . . . C#4 .',
-    '. . G#3 . . . D4 . . . F#3 . . . D4 .',
-    '. . C#4 . . . G#3 . . . F#3 . . . C#4 .',
-    '. . B3 . . . F#3 . . . F3 . . . B3 .',
-  ];
-
-  // ------------------------------------------- stabs and arpeggios (layer 1)
-  // Chords from one note as fast arpeggios: stabs on the off-beats under the
-  // hook, an arpeggio line in sixteenths under the bass, stabs in the bridge.
-  /** One bar of stabs on the off-beats: `chord` (a note with a chord mark) on rows 2, 7 (short) and 10. */
-  function stabs(chord, second = chord) {
-    return `. . ${chord} . . . . ${chord}=0.5 . . ${second} . . . . .`;
+  // ---------------------------------------------------- drive (layer 1)
+  // Off-beat chips: a chord tone killed after 22 ms on each off-beat eighth,
+  // and a fast arpeggio tick before the next bar.
+  /** One bar of chips on `notes` (four chord tones, one on each off-beat eighth) and a tick of `chord` on the last 16th. */
+  function chips(notes, chord) {
+    const [a, b, c, d] = notes.split(' ');
+    return `. . ${a}=4t . . . ${b}=4t . . . ${c}=4t . . . ${d}=4t ${chord}=0.5`;
   }
-  const STABS_A = [
-    stabs('F#4+m9'), stabs('D4+maj7'), stabs('B3+m9'), stabs('C#4+sus4', 'C#4+7'),
-    stabs('F#4+m9'), stabs('D4+maj7'), stabs('B3+m7', 'E4+7'), stabs('A3+maj7', 'C#4+7'),
+  const CHIPS_HOOK = [
+    chips('C#6 A5 C#6 E6', 'F#5+m7'), chips('A5 F#5 A5 C#6', 'D5+maj7'), chips('D6 B5 D6 F#5', 'B4+m7'), chips('F5 G#5 B5 C#6', 'C#5+7'),
+    chips('C#6 A5 C#6 E6', 'F#5+m7'), chips('A5 F#5 A5 C#6', 'D5+maj7'), chips('B5 G#5 D6 F5', 'C#5+7'), chips('C#6 A5 F#5 A5', 'F#5+m7'),
   ];
-  const STABS_A2 = [
-    stabs('F#4+m9'), stabs('D4+maj7'), stabs('B3+m9'), stabs('C#4+7'),
-    stabs('F#4+m9'), stabs('D4+maj7'), stabs('G#3+m7b5', 'C#4+7'), stabs('F#4+m9'),
-  ];
-  const ARP_B = [
-    'F#4 A4 C#5 E5 A4 C#5 E5 G#5 C#5 E5 G#5 E5 C#5 A4 F#4 C#4',
-    'F#4 A4 C#5 E5 A4 C#5 E5 A5 G#5 E5 C#5 A4 G#4 E4 C#4 A3',
-    'D4 F#4 A4 C#5 F#4 A4 C#5 E5 A4 C#5 E5 C#5 A4 F#4 D4 A3',
-    'E4 G#4 B4 D5 G#4 B4 D5 E5 F#5 E5 D5 B4 G#4 E4 D4 B3',
-    'F#4 A4 C#5 E5 A4 C#5 E5 G#5 C#5 E5 G#5 E5 C#5 A4 F#4 C#4',
-    'F#4 A4 C#5 E5 A4 C#5 E5 A5 G#5 E5 C#5 A4 G#4 E4 C#4 A3',
-    'B3 D4 F#4 A4 D4 F#4 A4 C#5 F#4 A4 C#5 A4 F#4 D4 B3 F#3',
-    'C#4 F4 G#4 B4 F4 G#4 B4 D5 C#5 B4 G#4 F4 C#4 G#3 F4 G#4',
-  ];
-  const STABS_C = [
-    stabs('D4+maj7'), stabs('E4+6'), stabs('C#4+m7'), stabs('F#4+7'),
-    stabs('B3+m9'), stabs('E4+9'), stabs('A3+maj7', 'D4+maj7'), stabs('G#3+m7b5', 'C#4+7'),
+  const CHIPS_RUN = [
+    chips('C#6 A5 C#6 E6', 'F#5+m7'), chips('A5 C#6 E6 C#6', 'F#5+m7'), chips('A5 F#5 A5 D6', 'D5+maj7'), chips('B5 G#5 E6 D6', 'E5+7'),
+    chips('C#6 A5 C#6 E6', 'F#5+m7'), chips('A5 C#6 E6 C#6', 'F#5+m7'), chips('D6 B5 F#5 A5', 'B4+m7'), chips('F5 G#5 B5 F5', 'C#5+7'),
   ];
 
   // ------------------------------------------------------------- drums
-  // Claps on 2 and 4, hats on the off-beat eighths with ghost notes between.
-  // The kick is in the bass channel.
+  // Claps on 2 and 4, hats on the off-beat eighths with ghost notes between;
+  // sixteenth hats with accents under the run. The kick is in the hook channel.
   const GROOVE = '. hh%35 hh . cl hh%35 hh . . hh%35 hh . cl hh%35 hh hh%50';
   const GROOVE_OPEN = '. hh%35 oh . cl hh%35 hh . . hh%35 oh . cl hh%35 hh hh%50';
   const DRIVE = 'hh%60 hh%35 oh hh%35 cl hh%35 hh hh%60 hh%35 hh%35 oh hh%35 cl hh%35 hh hh%60';
   const FILL = '. hh%35 hh . cl hh%35 hh . cl . cl cl%70 cl cl,cl%60 cl,cl cl,cl';
   const FILL_ZAP = '. hh%35 hh . cl hh%35 hh . zp . zp . cl zp cl,cl cl,zp';
-  /** `count` bars of the same drum bar. */
-  const repeat = (bar, count) => Array(count).fill(bar);
 
-  /** The patterns of the main song: four bars each (the intro two). */
+  // The verse: the hook with no high answers; only the square bridges join
+  // its bass voices, and the pulse bass answers in the middle in bars 5-8.
+  const VERSE_TOP = [
+    '- . . . . . . . . . . . . . . .',
+    '. . . . . . . . . . . . . . . .',
+    '. . . . . . . . . . . A4:sq,G#4:sq - . . .',
+    '. . . . . . . . . . . . . . . .',
+    '. . . . . . . . . . . . . . . .',
+    '. . . . . . . . . . . . . . . .',
+    '. . . . . . . . . . . . D4:sq=0.5 . . .',
+    '. . . . . . . . A4:sq=0.5 B4>C#5:sq . . - . . .',
+  ];
+
+  /** One bar of a high warble: a trill of a minor third, struck after the kick on each beat, `a` in the first half and `b` in the second. */
+  function warble(a, b) {
+    return `. ${a}@shim=2 . . . ${a}@shim=1 . . . ${b}@shim=2 . . . ${b}@shim=1 . .`;
+  }
+  // Under the run the drive layer turns between chips and a warble, bar by bar.
+  const DRIVE_RUN = [
+    CHIPS_RUN[0], warble('C#6', 'E6'), CHIPS_RUN[2], warble('B5', 'D6'),
+    CHIPS_RUN[4], warble('C#6', 'E6'), CHIPS_RUN[6], warble('F5', 'G#5'),
+  ];
+
+  /**
+   * The patterns of the main song, four bars each (the intro two). The order
+   * is an arc: a verse of bass and drums, then one element added at a time
+   * on top (the pulse bass's answers, the high answers, the warble of the
+   * run, and by the game's speed the chips and the echo), then the chorus,
+   * where the high lead sings over a bass that supports it, and the
+   * breakdown and the stop as the way back.
+   */
   const MAIN_PATTERNS = {
     intro: {
-      lead: bars('- . . . . . . . . . . . . . . .', '. . . . . . . . . . . . C#5,E5,F#5,G#5 . - .'),
-      bass: bars(BASS_A[0], 'k F#2 . F#3:ho k F#2 A2:pl . k C#3 . C#2:re k C#3 k C#3'),
+      hook: bars('k . F#2%50=0.5 . k . F#2%60=0.5 . k . F#2%70=0.5 . k . F#2%80=0.5 F#3:pl=0.5',
+        'k . F#2%90=0.5 . k . C#3:ho=0.5 . k k k k k C#3:pl,E3:pl F#3:ho,A3:ho G#3:ho_1'),
+      top: rest(2),
       pulse: rest(2),
       drums: bars('. . hh . . . hh . . . hh . . . hh hh%50', '. . hh . cl . hh . cl . cl cl cl,cl cl,cl cl,cl cl,cl'),
+      drive: rest(2),
     },
-    a1: { lead: bars(...LEAD_A.slice(0, 4)), bass: bars(...BASS_A.slice(0, 4)), pulse: bars(...PULSE_A.slice(0, 4)),
-      drums: bars(...repeat(GROOVE, 4)), counter: bars(...STABS_A.slice(0, 4)) },
-    a2: { lead: bars(...LEAD_A.slice(4)), bass: bars(...BASS_A.slice(4)), pulse: bars(...PULSE_A.slice(4)),
-      drums: bars(...repeat(GROOVE, 3), FILL), counter: bars(...STABS_A.slice(4)) },
-    a3: { lead: bars(...LEAD_A2.slice(0, 4)), bass: bars(...BASS_A2.slice(0, 4)), pulse: bars(...PULSE_A.slice(0, 4)),
-      drums: bars(...repeat(GROOVE_OPEN, 4)), counter: bars(...STABS_A2.slice(0, 4)) },
-    a4: { lead: bars(...LEAD_A2.slice(4)), bass: bars(...BASS_A2.slice(4)), pulse: bars(...PULSE_A.slice(4)),
-      drums: bars(...repeat(GROOVE_OPEN, 3), FILL_ZAP), counter: bars(...STABS_A2.slice(4)) },
-    b1: { lead: bars(...LEAD_B.slice(0, 4)), bass: bars(...BASS_B.slice(0, 4)), pulse: bars(...PULSE_B.slice(0, 4)),
-      drums: bars(...repeat(DRIVE, 4)), counter: bars(...ARP_B.slice(0, 4)) },
-    b2: { lead: bars(...LEAD_B.slice(4)), bass: bars(...BASS_B.slice(4)), pulse: bars(...PULSE_B.slice(4)),
-      drums: bars(...repeat(DRIVE, 3), FILL), counter: bars(...ARP_B.slice(4)) },
-    c1: { lead: bars(...LEAD_C.slice(0, 4)), bass: bars(...BASS_C.slice(0, 4)), pulse: bars(...PULSE_C.slice(0, 4)),
-      drums: bars(...repeat(GROOVE_OPEN, 4)), counter: bars(...STABS_C.slice(0, 4)) },
-    c2: { lead: bars(...LEAD_C.slice(4)), bass: bars(...BASS_C.slice(4)), pulse: bars(...PULSE_C.slice(4)),
-      drums: bars(...repeat(GROOVE_OPEN, 3), FILL_ZAP), counter: bars(...STABS_C.slice(4)) },
-    d1: { lead: rest(4), bass: bars(...BASS_D.slice(0, 4)), pulse: rest(4), drums: rest(4), counter: rest(4) },
-    d2: { lead: bars(rest(3), LEAD_STOP), bass: bars(...BASS_D.slice(4)), pulse: rest(4), drums: rest(4), counter: rest(4) },
-    e1: { lead: bars(...LEAD_A.slice(0, 4)), bass: bars(...BASS_E.slice(0, 4)), pulse: bars(...PULSE_E.slice(0, 4)),
-      drums: bars(...repeat(DRIVE, 4)), counter: bars(...STABS_A.slice(0, 4)) },
-    e2: { lead: bars(...LEAD_A.slice(4)), bass: bars(...BASS_E.slice(4)), pulse: bars(...PULSE_E.slice(4)),
-      drums: bars(...repeat(DRIVE, 3), FILL), counter: bars(...STABS_A.slice(4)) },
+    v1: { hook: bars(...HOOK.slice(0, 4)), top: bars(...VERSE_TOP.slice(0, 4)), pulse: bars(...PULSE.slice(0, 4)),
+      drums: bars(...repeat(GROOVE, 4)), drive: bars(...CHIPS_HOOK.slice(0, 4)) },
+    v2: { hook: bars(...HOOK.slice(4)), top: bars(...VERSE_TOP.slice(4)), pulse: bars(...PULSE2.slice(4)),
+      drums: bars(...repeat(GROOVE, 3), FILL), drive: bars(...CHIPS_HOOK.slice(4)) },
+    b1: { hook: bars(...HOOK.slice(0, 4)), top: bars(...ANSWER.slice(0, 4)), pulse: bars(...PULSE.slice(0, 4)),
+      drums: bars(...repeat(GROOVE_OPEN, 4)), drive: bars(...CHIPS_HOOK.slice(0, 4)) },
+    b2: { hook: bars(...HOOK.slice(4)), top: bars(...ANSWER.slice(4)), pulse: bars(...PULSE.slice(4)),
+      drums: bars(...repeat(GROOVE_OPEN, 3), FILL_ZAP), drive: bars(...CHIPS_HOOK.slice(4)) },
+    r1: { hook: bars(...RUN.slice(0, 4)), top: bars(...RUN_BRIDGES.slice(0, 4)), pulse: bars(...RUN_PULSE.slice(0, 4)),
+      drums: bars(...repeat(DRIVE, 4)), drive: bars(...DRIVE_RUN.slice(0, 4)) },
+    r2: { hook: bars(...RUN.slice(4)), top: bars(...RUN_BRIDGES.slice(4)), pulse: bars(...RUN_PULSE.slice(4)),
+      drums: bars(...repeat(DRIVE, 3), FILL), drive: bars(...DRIVE_RUN.slice(4)) },
+    s1: { hook: bars(...SONG_BASS.slice(0, 4)), top: bars(...SONG.slice(0, 4).map((bar) => inVoice(bar, 'ls'))), pulse: rest(4),
+      drums: bars(...repeat(GROOVE, 4)), drive: rest(4) },
+    s2: { hook: bars(...SONG_BASS.slice(4)), top: bars(...SONG.slice(4).map((bar) => inVoice(bar, 'ls'))), pulse: rest(4),
+      drums: bars(...repeat(GROOVE, 3), FILL_ZAP), drive: rest(4) },
+    d1: { hook: bars(...BREAK.slice(0, 4)), top: rest(4), pulse: rest(4), drums: rest(4), drive: rest(4) },
+    d2: { hook: bars(...BREAK.slice(4)), top: rest(4), pulse: rest(4), drums: rest(4), drive: rest(4) },
+    e1: { hook: bars(...HOOK.slice(0, 4)), top: bars(...ANSWER2.slice(0, 4)), pulse: bars(...PULSE2.slice(0, 4)),
+      drums: bars(...repeat(DRIVE, 4)), drive: bars(...DRIVE_RUN.slice(0, 4)) },
+    e2: { hook: bars(...HOOK.slice(4)), top: bars(...ANSWER2.slice(4)), pulse: bars(...PULSE2.slice(4)),
+      drums: bars(...repeat(DRIVE, 3), FILL), drive: bars(...DRIVE_RUN.slice(4)) },
   };
 
-  // The lobby: the hook and its close at half speed, over a half-time beat.
-  // Chords, two bars each: F#m9 | Dmaj7 | Bm9 | C#7sus4, C#7 || F#m9 | Dmaj7 | G#m7b5, C#7 | F#m9
-  const LOBBY_BASS = [
-    'k . F#2:ho . F#3:pl . . . k . F#2:ho . C#3:pl . E3:ho .',
-    'k . F#2:ho . A2:pl . C#3:ho . k . F#2:ho . E3:pl . G#2:ho .',
-    'k . D3:ho . D2:re . . . k . D3:ho . A2:pl . C#3:ho .',
-    'k . D3:ho . F#3:pl . A2:ho . k . D3:ho . E3:pl . C#3:ho .',
-    'k . B2:ho . B3:pl . . . k . B2:ho . F#3:pl . A2:ho .',
-    'k . B2:ho . D3:pl . F#3:ho . k . B2:ho . A2:pl . C#3:ho .',
-    'k . C#3:ho . C#2:re . . . k . C#3:ho . F#3:pl . B2:ho .',
-    'k . C#3:ho . F3:pl . G#2:ho . k . C#3:ho . G#3:pl . F3:ho .',
-  ];
-  const LOBBY_BASS2 = [
-    LOBBY_BASS[0], LOBBY_BASS[1], LOBBY_BASS[2], LOBBY_BASS[3],
-    'k . G#2:ho . G#3:pl . . . k . G#2:ho . D3:pl . B2:ho .',
-    'k . C#3:ho . F3:pl . G#2:ho . k . C#3:ho . B2:pl . G#2:ho .',
-    'k . F#2:ho . F#3:pl . . . k . F#2:ho . C#3:pl . E3:ho .',
-    'k . F#2:ho . A2:pl . C#3:ho . k . E3:ho . C#3:pl . G#2:ho .',
-  ];
+  // The lobby: the hook over a half-time beat, with soft answers and held chords.
   const LOBBY_DRUMS = '. . hh%60 . . . hh%60 . cl . hh%60 . . . hh%60 hh%30';
   /** One bar of a held chord, struck on 1 and again softly on the "and" of 3. */
   const pad = (chord) => `${chord} . . . . . . . . . ${chord}%60 . . . . .`;
+  const LOBBY_PADS = [pad('F#4+m9'), pad('D4+maj7'), pad('B3+m9'), pad('C#4+7'), pad('F#4+m9'), pad('D4+maj7'), pad('G#3+m7b5'), pad('F#4+m9')];
   const LOBBY_PATTERNS = {
-    l1: { lead: augment(bars(...LEAD_A.slice(0, 2))), bass: bars(...LOBBY_BASS.slice(0, 4)),
-      drums: bars(...repeat(LOBBY_DRUMS, 4)), counter: bars(pad('F#4+m9'), pad('F#4+m9'), pad('D4+maj7'), pad('D4+maj7')) },
-    l2: { lead: augment(bars(...LEAD_A.slice(2, 4))), bass: bars(...LOBBY_BASS.slice(4)),
-      drums: bars(...repeat(LOBBY_DRUMS, 3), '. . hh%60 . . . hh%60 . cl . hh%60 . cl%50 . cl%70 cl'), counter: bars(pad('B3+m9'), pad('B3+m9'), pad('C#4+sus4'), pad('C#4+7')) },
-    l3: { lead: augment(bars(...LEAD_A2.slice(4, 6))), bass: bars(...LOBBY_BASS2.slice(0, 4)),
-      drums: bars(...repeat(LOBBY_DRUMS, 4)), counter: bars(pad('F#4+m9'), pad('F#4+m9'), pad('D4+maj7'), pad('D4+maj7')) },
-    l4: { lead: augment(bars(...LEAD_A2.slice(6))), bass: bars(...LOBBY_BASS2.slice(4)),
-      drums: bars(...repeat(LOBBY_DRUMS, 3), '. . hh%60 . . . hh%60 . cl . hh%60 . . . cl%60 cl%80'), counter: bars(pad('G#3+m7b5'), pad('C#4+7'), pad('F#4+m9'), pad('F#4+m9')) },
+    l1: { hook: bars(...HOOK.slice(0, 4).map(halfTime)), top: bars(...ANSWER.slice(0, 4)),
+      drums: bars(...repeat(LOBBY_DRUMS, 4)), pad: bars(...LOBBY_PADS.slice(0, 4)) },
+    l2: { hook: bars(...HOOK.slice(4).map(halfTime)), top: bars(...ANSWER.slice(4)),
+      drums: bars(...repeat(LOBBY_DRUMS, 3), '. . hh%60 . . . hh%60 . cl . hh%60 . cl%50 . cl%70 cl'), pad: bars(...LOBBY_PADS.slice(4)) },
   };
 
   // The sound design, on the 5.6 ms tick.
   const TABLES = {
-    bite: { duty: [0.125, 0.25, 0.5, 0.25], volume: [1, 0.9, 0.75, 0.6], ticks: 4 },      // 67 ms of duty bite, then hold.
-    lead: { duty: [0.125, 0.25, 0.375, 0.25], ticks: 3 },                                // A bright edge on each lead note.
+    bite: { duty: [0.25, 0.125], volume: [1, 0.8], ticks: 3 },                           // A 17 ms bite, then a thin 12.5 %.
+    sweep: { duty: [0.2, 0.25, 0.33, 0.5, 0.33, 0.25], ticks: 4 },                       // A duty sweep over 130 ms, then 25 %.
+    blip: { transpose: [12, 0], ticks: 2 },                                              // 11 ms an octave up at the attack of an accent.
     rat: { volume: [1, 0.25], ticks: 4, loop: 0 },                                       // A ratchet: the note again every 44 ms.
-    blip: { transpose: [12, 0], ticks: 2 },                                              // 11 ms an octave up at the attack.
     drop: { pitch: [26, 19, 14, 10, 7, 5, 3, 2, 1, 0], volume: [1, 1, 0.95, 0.85, 0.7, 0.55, 0.4, 0.25, 0.12, 0], ticks: 2, kill: 16 },
     flick: { pan: [-0.6, 0.6, 0], ticks: 1 },                                            // Left, right, middle in 17 ms.
     swell: { volume: [0.1, 0.3, 0.55, 0.8, 1], ticks: 5 },                               // Grows over 140 ms after the kick.
-    pluck: { volume: [1, 0.7, 0.45, 0.3, 0.2, 0.12, 0], ticks: 3 },
+    shim: { transpose: [0, 3], ticks: 3, loop: 0 },                                     // A minor-third trill at 30 Hz.
     zap: { pitch: [0, -9, -17, -24, -30, -34], volume: [1, 0.9, 0.7, 0.5, 0.3, 0], ticks: 2 },
   };
-  // Single-cycle bass waves: little fundamental, strong harmonics in 150-800 Hz.
-  const GRIT = { base: 'saw', filter: 'bandpass', cutoff: [0.75, 0.62], resonance: 0.55, drive: [0.95, 0.75], frames: 6, time: 0.05 };
-  const HOLLOW = { base: 'saw', filter: 'bandpass', cutoff: 0.42, resonance: 0.85, frames: 1 };
-  const PLUCK = { base: 'square', filter: 'lowpass', cutoff: [0.95, 0.2], resonance: 0.7, drive: 0.5, frames: 16, time: 0.1 };
-  const REED = { base: 'saw', filter: 'highpass', cutoff: 0.3, resonance: 0.6, drive: 0.4, frames: 1 };
+  // Single-cycle bass waves: static (one wave for the whole note, no sweep),
+  // 4-bit and stepped, dirty from the first sample, and each dirty in its own
+  // way. Little fundamental (2-14 %), most energy in harmonics 5-16, the
+  // weight in 150-800 Hz and the crunch in 0.8-3 kHz; under 5 % above 5 kHz.
+  const CLIPPED = { base: 'saw', filter: 'bandpass', cutoff: 0.66, resonance: 0.6, drive: 1, frames: 1 };       // Dense: a hard-clipped band.
+  const HOLLOW = { base: 'square', filter: 'bandpass', cutoff: 0.66, resonance: 0.5, drive: 1, frames: 1 };      // Odd harmonics only.
+  const FOLDED = { base: 'triangle', fold: 0.3, shift: 0.3, drive: 0.3, frames: 1 };                            // Folded and lopsided.
+  const NASAL = { base: 'square', filter: 'bandpass', cutoff: 0.65, resonance: 0.9, drive: 0.7, shift: 0.3, frames: 1 };  // A formant.
+  const WIDE = { base: 'square', filter: 'bandpass', cutoff: 0.74, resonance: 0.75, drive: 1, shift: 0.3, frames: 1 };   // Wide and growling.
   const DRUMS = {
-    k: { wave: 'triangle', note: 'A2', volume: 0.65, table: 'drop', release: 0.005, with: 'click' },
-    click: { wave: 'noise', note: 'C8', volume: 0.5, envelope: [[1, 0.001], [0, 0.025]] },
-    cl: { wave: 'noise', note: 'A6', volume: 0.85, table: 'flick', envelope: [[1, 0.001], [0.35, 0.02], [0, 0.16]] },
-    hh: { wave: 'noise', note: 'C8', volume: 0.45, envelope: [[1, 0.001], [0, 0.028]] },
+    k: { wave: 'triangle', note: 'A2', volume: 0.45, table: 'drop', release: 0.005, with: 'click' },
+    click: { wave: 'noise', note: 'C8', volume: 0.4, envelope: [[1, 0.001], [0, 0.025]] },
+    cl: { wave: 'noise', note: 'A6', volume: 0.7, table: 'flick', envelope: [[1, 0.001], [0.35, 0.02], [0, 0.16]] },
+    hh: { wave: 'noise', note: 'C8', volume: 0.35, envelope: [[1, 0.001], [0, 0.028]] },
     oh: { wave: 'noise', note: 'C8', volume: 0.35, envelope: [[1, 0.001], [0.4, 0.02], [0, 0.09]] },
     zp: { wave: 'triangle', note: 'C6', volume: 0.6, table: 'zap', release: 0.01 },
   };
+  // The bass voices, level-matched alone on the same notes (K-weighted, within 1.5 LU).
   const BASS_VOICES = {
-    gr: { wave: 'synth', volume: 0.8, decay: 0.15, sustain: 0.75, release: 0.01, glide: 0.06, synth: GRIT },
-    ho: { wave: 'synth', volume: 0.85, decay: 0.1, sustain: 0.6, release: 0.01, glide: 0.06, synth: HOLLOW },
-    pl: { wave: 'synth', volume: 0.8, decay: 0.12, sustain: 0, release: 0.01, synth: PLUCK },
-    re: { wave: 'synth', volume: 0.7, decay: 0.12, sustain: 0.7, release: 0.01, glide: 0.08, synth: REED },
-    sw: { wave: 'synth', volume: 0.8, table: 'swell', release: 0.02, synth: GRIT },
+    gr: { wave: 'synth', volume: 0.8, release: 0.005, glide: 0.04, vibratoDelay: 0.15, synth: CLIPPED },
+    ho: { wave: 'synth', volume: 0.8, release: 0.005, glide: 0.04, synth: HOLLOW },
+    pl: { wave: 'synth', volume: 0.8, release: 0.005, glide: 0.04, synth: FOLDED },
+    re: { wave: 'synth', volume: 0.8, release: 0.005, glide: 0.06, synth: NASAL },
+    wo: { wave: 'synth', volume: 0.8, release: 0.005, glide: 0.04, vibratoDelay: 0.18, synth: WIDE },
+    // The one voice that moves: it grows after the kick, in the breakdown only.
+    sw: { wave: 'synth', volume: 0.68, table: 'swell', release: 0.02, synth: CLIPPED },
   };
+  // The plain square of the bridges.
+  const BRIDGE_VOICE = { wave: 'pulse50', volume: 0.75, decay: 0.08, sustain: 0.5, release: 0.02, glide: 0.03 };
+  // The high voice of the answers and the song: a pulse whose width sweeps.
+  const ANSWER_VOICE = { wave: 'pulse25', volume: 0.6, table: 'sweep', decay: 0.12, sustain: 0.6, release: 0.03, glide: 0.04, vibrato: [0.18, 6], vibratoDelay: 0.16 };
 
   Kit.sound.define({
     effects: {
@@ -426,119 +404,126 @@
     },
     songs: {
       // The run: 2 bars of intro, then a loop of 48 bars (73.8 s at 156, 67 s at 172):
-      // A (8, the hook leads) A' (8) B (8, the bass leads) C (8, the bridge and the peak)
-      // D (8, the breakdown: bass and kick, then a bar of silence) E (8, the hook over a new bass).
+      // V (8, the verse: the bass hook, square bridges, the pulse bass answers in bars 5-8)
+      // B (8, the hook with high answers) R (8, the bass runs, a warble and chips on top)
+      // S (8, the chorus: the high lead sings, the bass supports) D (8, the breakdown: bass and
+      // kick, then a bar of silence) E (8, the hook with the answers in the pulse bass and in zips).
+      // The hook channel (kick and bass) is the lead of the song.
       main: {
         tempo: 156,
-        trim: -1,
+        trim: 2.9,
         tables: TABLES,
         instruments: {
-          lead: { wave: 'pulse25', table: 'lead', decay: 0.2, sustain: 0.7, release: 0.04, glide: 0.04, vibrato: [0.15, 6], vibratoDelay: 0.2 },
-          pb: { wave: 'pulse12', volume: 0.5, table: 'bite', release: 0.01, glide: 0.05 },
-          st: { wave: 'pulse12', volume: 0.75, table: 'pluck', arpRate: 50, release: 0.01 },
+          ld: ANSWER_VOICE,
+          ls: { ...ANSWER_VOICE, volume: 0.45 },
+          sq: BRIDGE_VOICE,
+          pb: { wave: 'pulse12', volume: 0.4, table: 'bite', release: 0.01, glide: 0.04, vibrato: [0.2, 6], vibratoDelay: 0.15 },
+          ch: { wave: 'pulse12', volume: 0.6, arpRate: 60, release: 0.01 },
           ...BASS_VOICES,
           ...DRUMS,
         },
         channels: {
-          lead: { instrument: 'lead', role: 'lead' },
-          bass: { instrument: 'gr', role: 'bass' },
-          pulse: { instrument: 'pb', role: 'bass', choke: { by: 'bass', instrument: 'k' } },
+          hook: { instrument: 'gr', role: 'lead' },
+          top: { instrument: 'ld', role: 'harmony' },
+          pulse: { instrument: 'pb', role: 'bass', choke: { by: 'hook', instrument: 'k' } },
           drums: { role: 'drums' },
-          counter: { instrument: 'st', role: 'harmony', layer: 1, pan: -0.3 },
-          echo: { instrument: 'st', role: 'harmony', layer: 2, pan: 0.3, echo: { from: 'lead', rows: 3, volume: 0.5 } },
+          drive: { instrument: 'ch', role: 'harmony', layer: 1, pan: -0.3 },
+          echo: { instrument: 'ch', role: 'harmony', layer: 2, pan: 0.3, echo: { from: 'top', rows: 3, volume: 0.5 } },
         },
         patterns: MAIN_PATTERNS,
-        order: ['intro', 'a1', 'a2', 'a3', 'a4', 'b1', 'b2', 'c1', 'c2', 'd1', 'd2', 'e1', 'e2'],
+        order: ['intro', 'v1', 'v2', 'b1', 'b2', 'r1', 'r2', 's1', 's2', 'd1', 'd2', 'e1', 'e2'],
         loop: 1,
       },
-      // The lobby: the hook and its close at half speed, 16 bars (24.6 s).
+      // The lobby: the hook over a half-time beat with soft answers, two passes of 8 bars (24.6 s).
       lobby: {
         tempo: 156,
-        trim: 2,
+        trim: 2.8,
         tables: TABLES,
         instruments: {
-          lead: { wave: 'pulse50', volume: 0.9, attack: 0.01, decay: 0.4, sustain: 0.55, release: 0.08, glide: 0.04, vibrato: [0.15, 5], vibratoDelay: 0.25 },
-          st: { wave: 'pulse12', volume: 0.3, arpRate: 20, decay: 0.6, sustain: 0.3, release: 0.05 },
+          ld: { ...ANSWER_VOICE, wave: 'pulse50', volume: 0.6, attack: 0.01, decay: 0.3, sustain: 0.5, release: 0.08 },
+          sq: BRIDGE_VOICE,
+          st: { wave: 'pulse12', volume: 0.5, arpRate: 20, decay: 0.6, sustain: 0.3, release: 0.05 },
           ...BASS_VOICES,
           ...DRUMS,
         },
         channels: {
-          lead: { instrument: 'lead', role: 'lead' },
-          bass: { instrument: 'gr', role: 'bass' },
+          hook: { instrument: 'gr', role: 'lead' },
+          top: { instrument: 'ld', role: 'harmony' },
           drums: { role: 'drums' },
-          counter: { instrument: 'st', role: 'harmony' },
+          pad: { instrument: 'st', role: 'harmony' },
         },
         patterns: LOBBY_PATTERNS,
-        order: ['l1', 'l2', 'l3', 'l4'],
+        order: ['l1', 'l2', 'l1', 'l2'],
         loop: 0,
       },
-      // The count before the run: the hook's neighbor figure on the three beats, the bass climbing to the start.
+      // The count before the run: the hook's first call, and a blip on each of the three beats.
       countin: {
         tempo: 156,
-        trim: 2.5,
+        trim: 3,
         tables: TABLES,
         instruments: {
-          lead: { wave: 'pulse25', table: 'lead', decay: 0.15, sustain: 0.7, release: 0.03 },
+          ld: { wave: 'pulse25', table: 'sweep', decay: 0.1, sustain: 0.4, release: 0.03 },
           ...BASS_VOICES,
           ...DRUMS,
         },
         channels: {
-          lead: { instrument: 'lead', role: 'lead' },
-          bass: { instrument: 'gr', role: 'bass' },
+          hook: { instrument: 'gr', role: 'lead' },
+          top: { instrument: 'ld', role: 'harmony' },
           drums: { role: 'drums' },
         },
         patterns: { count: {
-          lead: 'A5 . . - G#5 . . - A5 . . .',
-          bass: 'k . . F#3:ho=1 . . . E3:ho=1 . . E3:pl G#3:ho=1',
+          hook: 'k F#2=1.5 . F#3:pl=0.5 k E3:ho^1 C#3=2 . k . C#3:pl=0.5 E3:ho',
+          top: 'C#6=0.5 . . . C#6=0.5 . . . F#6=0.5 . . .',
           drums: '. . hh . . . hh . cl cl,cl cl,cl cl,cl',
         } },
         order: ['count'],
         loop: null,
       },
-      // A win or a new best: the hook in F# major, its fall turned into a leap up to a held F#.
+      // A win or a new best: the hook's call in F# major, a high answer that slides up to F#, and a held wide note.
       win: {
         tempo: 156,
-        trim: -1,
+        trim: 2.5,
         tables: TABLES,
         instruments: {
-          lead: { wave: 'pulse25', table: 'lead', decay: 0.3, sustain: 0.6, release: 0.1, glide: 0.04, vibrato: [0.2, 6], vibratoDelay: 0.15 },
+          ld: { ...ANSWER_VOICE, volume: 0.5, sustain: 0.7, release: 0.1 },
           st: { wave: 'pulse12', volume: 0.4, arpRate: 40, decay: 0.4, sustain: 0.4, release: 0.1 },
           ...BASS_VOICES,
           ...DRUMS,
         },
         channels: {
-          lead: { instrument: 'lead', role: 'lead' },
-          bass: { instrument: 'gr', role: 'bass' },
+          hook: { instrument: 'gr', role: 'lead' },
+          top: { instrument: 'ld', role: 'harmony' },
           drums: { role: 'drums' },
-          counter: { instrument: 'st', role: 'harmony' },
+          pad: { instrument: 'st', role: 'harmony' },
         },
         patterns: { fanfare: {
-          lead: bars('A#5 . . G#5 . . A#5 . C#6 . B5 . F#6 . . .', 'F5 . G#5 . B5 . C#6,D#6,F6 . F#6* . . . . . . -'),
-          bass: bars('k F#2 . F#3:ho k F#2 A#2:pl C#3:ho k B2 . B3:ho k B2 D#3:pl F#3:ho', 'k C#3 . C#2:re k C#3 F3:pl G#3:ho k F#2 F#3:ho . . . . -'),
+          hook: bars('k F#2=1.5 . F#3:pl=0.5 k F3:ho^1 C#3=2 . k . . . k A#2:pl=0.5 B2:ho C#3>D#3%60',
+            'k F#2 . C#3:pl=0.5 F#3:wo* . . . . . . . . . . -'),
+          top: bars('. . . . . . . . . C#6=0.5 F6>F#6=1.5 . . . . .', '. . . . A#5,C#6 F#6* . . . . . . . . . -'),
           drums: bars('. . hh . cl . hh . . . hh . cl . hh hh', '. . hh . cl . cl,cl cl,cl cl . . . . . . .'),
-          counter: bars('F#4+maj7 . . . . . . . B3+maj7 . . . . . . .', 'C#4+7 . . . . . . . F#4+maj7 . . . . . . -'),
+          pad: bars('F#4+maj7 . . . . . . . B3+maj7 . . . . . . .', 'C#4+7 . . . F#4+maj7 . . . . . . . . . . -'),
         } },
         order: ['fanfare'],
         loop: null,
       },
-      // The end of a run with no win: the hook as it is, then its answer falls to a low F#, soft.
+      // The end of a run with no win: the hook's call, slow and soft, a falling answer, and the root held low.
       over: {
         tempo: 156,
-        trim: 0,
+        trim: 3.5,
         tables: TABLES,
         instruments: {
-          lead: { wave: 'pulse50', attack: 0.01, decay: 0.4, sustain: 0.5, release: 0.15, glide: 0.05, vibrato: [0.15, 5], vibratoDelay: 0.2 },
+          ld: { wave: 'pulse50', attack: 0.01, decay: 0.4, sustain: 0.5, release: 0.15, glide: 0.05, vibrato: [0.15, 5], vibratoDelay: 0.2 },
           ...BASS_VOICES,
           ...DRUMS,
         },
         channels: {
-          lead: { instrument: 'lead', role: 'lead' },
-          bass: { instrument: 'gr', role: 'bass' },
+          hook: { instrument: 'gr', role: 'lead' },
+          top: { instrument: 'ld', role: 'harmony' },
           drums: { role: 'drums' },
         },
         patterns: { fall: {
-          lead: bars('A5 . . G#5 . . A5 . C#6 . B5 . E5 . . .', 'D5 . . C#5 . . B4 . A4 . . . F#4* . . -'),
-          bass: bars('k D3:ho . . . D2:re . . k D3:ho . . C#3:ho . . .', 'k B2:ho . . . . . . k F#2:ho . . . . . -'),
+          hook: bars('k F#2=1.5 . F#3:pl=0.5 . E3:ho^1 C#3=2 . . . . . . . . .', 'k B2:ho . . . A2:pl . . k F#2:wo* . . . . . -'),
+          top: bars('. . . . . . . . . A5_2=2 . . . . . .', '. . . . . . . . . . . . . . . .'),
           drums: bars('. . . . cl . . . . . . . cl . . .', '. . . . cl . . . . . . . - . . .'),
         } },
         order: ['fall'],
