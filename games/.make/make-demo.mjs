@@ -30,6 +30,9 @@ const { chromium } = await import(modulePath);
 // --password-store=basic: the test browser must not ask the desktop's keyring for a key.
 const browser = await chromium.launch({ args: ['--password-store=basic'], ...(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {}) });
 const page = await browser.newPage();
+// Stop the game's own frame loop: this script alone moves the game, so the
+// loop does not move it on between two batches of frames (a jump every 2 s).
+await page.addInitScript(() => { window.requestAnimationFrame = () => 0; });
 await page.goto(pathToFileURL(join(game, 'index.html')).href);
 
 // Start a round of four robots and go to the part where the video starts.
