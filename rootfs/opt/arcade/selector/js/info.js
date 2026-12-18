@@ -32,8 +32,8 @@ export function drawInfo(root, game) {
   author.textContent = game.author ? `By ${game.author}` : '';
 
   const play = document.createElement('p');
-  play.className = 'info-play ui-label';
-  play.innerHTML = '<kbd class="ui-key is-round is-pressing">A</kbd> Play';
+  play.className = 'info-play ui-label ui-hint is-big';
+  play.innerHTML = '<arcade-panel buttons="0" class="is-pressing"></arcade-panel> Play';
 
   root.replaceChildren(title, chips, description, author, play);
   // Start the "come in" motion again for the new game.

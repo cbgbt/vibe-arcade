@@ -96,15 +96,55 @@ A game with no demo shows its cover.
 ## What the kiosk gives a game
 
 - `navigator.getGamepads()[0]` is always Player 1 and `[1]` is Player 2. All
-  gamepads have the "standard" mapping: A is button 0, B 1, X 2, Y 3,
-  Select 8, Start 9, d-pad 12 (up), 13 (down), 14 (left), 15 (right).
+  gamepads have the "standard" mapping. The stick is the d-pad, buttons
+  12 (up), 13 (down), 14 (left), 15 (right), and also axes 0 and 1.
+- Button 0 is the main action: the bottom left of the six buttons, where
+  the hand rests. Button 1 is next to it. Buttons 2 to 5 are the other four
+  of the six. Buttons 8 and 9 are the two above the stick.
 - `navigator.arcade.attract`: `true` in a demo, `false` in play.
-- Start + Select held for 2 seconds closes the game. Do not use that chord.
+- `navigator.arcade.panel`: the map of the control panel. See "Show the
+  controls".
+- Buttons 8 and 9 held together for 2 seconds close the game. Do not use
+  that chord. A game can use each of the two alone.
 - The pointer is hidden.
 - The screen is 16:9. Fill the window at any size.
 
+## Show the controls
+
+The buttons of the cabinet have no labels. A game must not write "A", "B",
+"Start" or other button names. It shows the panel map with the button lit,
+and the action as a word. The kiosk draws the map; the game says which
+button index it reads.
+
+On a canvas (the map is 25 x 14 pixels at scale 1):
+
+```js
+const panel = navigator.arcade.panel;
+panel.draw(ctx, x, y, { buttons: [0], player: 1 });   // then draw the word "JUMP"
+panel.draw(ctx, x, y, { stick: 'lr', player: 2 });    // the stick, left and right
+```
+
+In a page made of elements:
+
+```html
+<arcade-panel buttons="0" player="1"></arcade-panel> Jump
+```
+
+- `player` is 1 to 4 and sets the lit color. Player 1 is blue and Player 2 is
+  yellow, as the panels of the cabinet are. Use the same colors for the
+  players in the game: `panel.colorOf(player)`.
+- Leave `player` out when the instruction is for all players.
+- Show the controls on the ready screen, before play starts.
+- Only button 0 joins or starts a game. Buttons 8 and 9 are for the kiosk's
+  exit chord, and the cabinet has no Start button.
+- The sample games use `Kit.control(ctx, x, y, { buttons, stick, player, text })`
+  from their `kit.js`, which draws the map and the word in one call.
+
+`docs/design-system.md` has all the rules of the panel map.
+
 ## What a game must not do
 
+- Name a button with a letter or a word.
 - Use the network. All scripts, fonts, pictures and sounds are in the folder.
 - Keep data that it cannot lose. The kiosk can replace the folder.
 - Open windows, or go to a page outside its folder.

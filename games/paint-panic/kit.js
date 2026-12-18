@@ -2,8 +2,9 @@
 //
 // It gives the game a low-resolution screen that fills the window with sharp
 // pixels, a pixel font, the players' input (gamepads, and a keyboard for a
-// test on a computer), synthesized sound, the "press A to join" lobby, small
-// effects, and the frame loop. Each sample game has its own copy of this
+// test on a computer), synthesized sound, the join lobby, the map of the
+// control panel beside a word (Kit.control), small effects, and the frame
+// loop. Each sample game has its own copy of this
 // file, because a game folder must work alone (docs/game-standard.md).
 const Kit = (() => {
   const WIDTH = 320;            // The screen in game pixels: 16:9.
@@ -12,7 +13,19 @@ const Kit = (() => {
   const STICK_DEADZONE = 0.4;   // A stick must move this far to be a direction.
   const LOBBY_SECONDS = 3;      // Time from the last join to the start.
   const MAX_PLAYERS = 4;
-  const BUTTON = { a: 0, start: 9, up: 12, down: 13, left: 14, right: 15 };
+  // Button 0 is the main action: the bottom left of the six buttons of a panel.
+  const BUTTON = { main: 0, up: 12, down: 13, left: 14, right: 15 };
+
+  // The kiosk gives each page the map of the control panel (panel.js). It is
+  // absent when the page is opened as a file, without the kiosk server.
+  const panel = (navigator.arcade && navigator.arcade.panel) || null;
+  const MAP_WIDTH = panel ? panel.WIDTH : 25;     // The panel map in cells.
+  const MAP_HEIGHT = panel ? panel.HEIGHT : 14;
+  const CONTROL_SCALE = 2;      // Game pixels for one cell of the map, and the size of its word.
+  const MAP_GAP = 3;            // Space between the map and its word, in cells.
+  const CONTROL_GAP = 16;       // Space between two controls in one row.
+  // The color of each player is the color of that player's panel on the cabinet.
+  const PLAYER_COLORS = ['#4aa8ff', '#ffcf3f', '#ff4fa3', '#4be3a0'];
 
   /** True when the menu shows this game as a demo: the game plays itself. */
   const attract = Boolean(navigator.arcade && navigator.arcade.attract);
@@ -93,6 +106,7 @@ const Kit = (() => {
     ')': '.#... ..#.. ...#. ...#. ...#. ..#.. .#...',
   };
   const GLYPH_WIDTH = 5;
+  const GLYPH_HEIGHT = 7;
   const GLYPH_ADVANCE = 6;      // Glyph width plus one pixel of space.
   const GLYPH_ROWS = Object.fromEntries(
     Object.entries(GLYPHS).map(([char, rows]) => [char, rows.split(' ')]));
@@ -156,12 +170,64 @@ const Kit = (() => {
     }
   }
 
+  // ------------------------------------------------------------- controls
+
+  /** Return the color of a player: `player` is 1 for Player 1. */
+  function playerColor(player) {
+    return panel ? panel.colorOf(player) : PLAYER_COLORS[player - 1] || '#ffffff';
+  }
+
+  /** Return the width in game pixels of a control: the panel map and its word. */
+  function controlWidth(options = {}) {
+    const { text: word = '', scale = CONTROL_SCALE } = options;
+    return MAP_WIDTH * scale + (word ? MAP_GAP * scale + textWidth(word, scale) : 0);
+  }
+
+  /**
+   * Show a control: the map of the panel with the buttons to press lit, then
+   * the action as a word. The cabinet's buttons have no labels, so a game
+   * never writes a button name (docs/game-standard.md).
+   * `options`: buttons (indexes to light), stick (a direction, a list of
+   * directions, 'lr', 'ud' or 'all'), player (1 to 4 for the lit color; leave
+   * it out for all players), text (the action), color (of the word), align
+   * ('left', 'center' or 'right' of x), scale (game pixels for one cell of
+   * the map; the map is MAP_WIDTH x MAP_HEIGHT cells). (x, y) is the top of
+   * the map. Return the width that the control used.
+   */
+  function control(ctx, x, y, options = {}) {
+    const { buttons = [], stick, player, text: word = '', color = '#fff', align = 'left', scale = CONTROL_SCALE } = options;
+    const width = controlWidth(options);
+    let left = Math.round(x);
+    if (align === 'center') left -= Math.round(width / 2);
+    if (align === 'right') left -= width;
+    const top = Math.round(y);
+    // A dark plate keeps the map readable on any background.
+    ctx.fillStyle = 'rgb(0 0 0 / 55%)';
+    ctx.fillRect(left - scale, top - scale, (MAP_WIDTH + 2) * scale, (MAP_HEIGHT + 2) * scale);
+    if (panel) panel.draw(ctx, left, top, { buttons, stick, player, scale });
+    if (word) {
+      const wordTop = top + Math.floor(((MAP_HEIGHT - GLYPH_HEIGHT) * scale) / 2);
+      text(ctx, word, left + (MAP_WIDTH + MAP_GAP) * scale, wordTop, { color, scale, shadow: '#000' });
+    }
+    return width;
+  }
+
+  /**
+   * Show some controls side by side, centered on the screen at row `y`.
+   * `controls` is a list of the `options` of control().
+   */
+  function controlRow(ctx, y, controls) {
+    const total = controls.reduce((sum, item) => sum + controlWidth(item), 0) + CONTROL_GAP * (controls.length - 1);
+    let x = Math.round((WIDTH - total) / 2);
+    controls.forEach((item) => { x += control(ctx, x, y, item) + CONTROL_GAP; });
+  }
+
   // ------------------------------------------------------------- input
 
   // The keyboard is for a test on a computer: Player 1 and Player 2 only.
   const KEYBOARD = [
-    { left: 'ArrowLeft', right: 'ArrowRight', up: 'ArrowUp', down: 'ArrowDown', a: 'Space', start: 'Enter' },
-    { left: 'KeyA', right: 'KeyD', up: 'KeyW', down: 'KeyS', a: 'KeyF', start: 'KeyR' },
+    { left: 'ArrowLeft', right: 'ArrowRight', up: 'ArrowUp', down: 'ArrowDown', main: 'Space' },
+    { left: 'KeyA', right: 'KeyD', up: 'KeyW', down: 'KeyS', main: 'KeyF' },
   ];
   const keysDown = new Set();
   addEventListener('keydown', (event) => {
@@ -170,10 +236,11 @@ const Kit = (() => {
   });
   addEventListener('keyup', (event) => keysDown.delete(event.code));
 
-  // One entry for each player: x and y are -1, 0 or 1; a is held; aPressed
-  // and startPressed are true for the one step in which the button went down.
+  // One entry for each player: x and y are -1, 0 or 1; main is true while
+  // the main button is held; mainPressed is true for the one step in which
+  // it went down.
   const inputs = Array.from({ length: MAX_PLAYERS }, () => (
-    { x: 0, y: 0, a: false, start: false, aPressed: false, startPressed: false }));
+    { x: 0, y: 0, main: false, mainPressed: false }));
 
   /** Read the gamepads and the keyboard into `inputs`. */
   function poll() {
@@ -186,12 +253,9 @@ const Kit = (() => {
       const stick = (axis) => (pad && Math.abs(pad.axes[axis]) > STICK_DEADZONE ? Math.sign(pad.axes[axis]) : 0);
       input.x = (button('right') ? 1 : 0) - (button('left') ? 1 : 0) || stick(0);
       input.y = (button('down') ? 1 : 0) - (button('up') ? 1 : 0) || stick(1);
-      const a = button('a');
-      const start = button('start');
-      input.aPressed = a && !input.a;
-      input.startPressed = start && !input.start;
-      input.a = a;
-      input.start = start;
+      const main = button('main');
+      input.mainPressed = main && !input.main;
+      input.main = main;
     });
   }
 
@@ -252,8 +316,8 @@ const Kit = (() => {
 
   /**
    * Make the lobby of the ready screen for up to `max` players. A player
-   * joins with A or Start. The game starts a short time after the last join,
-   * or immediately when a player who is in presses A again.
+   * joins with the main button (button 0). The game starts a short time after
+   * the last join, or immediately when a player who is in presses it again.
    */
   function lobby(max) {
     return {
@@ -268,7 +332,7 @@ const Kit = (() => {
       update(dt) {
         let startNow = false;
         this.joined.forEach((isIn, index) => {
-          const pressed = inputs[index].aPressed || inputs[index].startPressed;
+          const pressed = inputs[index].mainPressed;
           if (!pressed) return;
           if (isIn) { startNow = true; return; }
           this.joined[index] = true;
@@ -284,21 +348,26 @@ const Kit = (() => {
 
   /**
    * Draw the lobby on the ready screen at row `y`: one slot for each player
-   * in the player's color from `colors`, and the time until the start.
+   * in the player's color, with the map that shows the button that joins,
+   * and the time until the start. The lobby is 62 pixels high.
    */
-  function drawLobby(ctx, state, colors, y) {
+  function drawLobby(ctx, state, y) {
     const SLOT_WIDTH = 76;
     const BLINK_MS = 400;
+    const mapHeight = MAP_HEIGHT * CONTROL_SCALE;
     const left = WIDTH / 2 - (state.joined.length * SLOT_WIDTH) / 2;
     const blinkOn = Math.floor(performance.now() / BLINK_MS) % 2 === 0;
     state.joined.forEach((isIn, index) => {
+      const player = index + 1;
       const x = left + SLOT_WIDTH * (index + 0.5);
-      text(ctx, `P${index + 1}`, x, y, { color: colors[index], align: 'center', shadow: '#000' });
-      if (isIn) text(ctx, 'READY', x, y + 10, { color: '#fff', align: 'center', shadow: '#000' });
-      else if (blinkOn) text(ctx, 'PRESS A', x, y + 10, { color: '#9aa0bd', align: 'center', shadow: '#000' });
+      const color = playerColor(player);
+      text(ctx, `P${player}`, x, y, { color, align: 'center', shadow: '#000' });
+      // The button to press goes on and off until the player is in.
+      control(ctx, x, y + 11, { buttons: isIn || blinkOn ? [BUTTON.main] : [], player, align: 'center' });
+      text(ctx, isIn ? 'READY' : 'JOIN', x, y + 15 + mapHeight, { color: isIn ? color : '#c8cce0', align: 'center', shadow: '#000' });
     });
     if (state.joined.includes(true)) {
-      text(ctx, `STARTS IN ${Math.ceil(state.seconds)}`, WIDTH / 2, y + 24, { color: '#fff', align: 'center', shadow: '#000' });
+      text(ctx, `STARTS IN ${Math.ceil(state.seconds)}`, WIDTH / 2, y + 27 + mapHeight, { color: '#fff', align: 'center', shadow: '#000' });
     }
   }
 
@@ -383,5 +452,5 @@ const Kit = (() => {
     return low + Math.random() * (high - low);
   }
 
-  return { WIDTH, HEIGHT, attract, inputs, screen, text, textWidth, sprite, disc, tone, noise, tune, lobby, drawLobby, effects, run, random };
+  return { WIDTH, HEIGHT, MAP_WIDTH, MAP_HEIGHT, BUTTON, attract, panel, inputs, screen, text, textWidth, sprite, disc, playerColor, control, controlWidth, controlRow, tone, noise, tune, lobby, drawLobby, effects, run, random };
 })();

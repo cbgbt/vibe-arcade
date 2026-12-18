@@ -63,31 +63,21 @@
 }
 .ui-chip.is-lit { border-color: var(--accent); color: var(--accent); }
 
-/* A gamepad button in a line of help text. */
-.ui-key {
-  display: inline-block;
-  min-width: 2.1em;
-  padding: 0.45em 0.5em 0.3em;
-  margin: 0 0.2em;
-  border: var(--border) solid var(--c-text);
-  border-bottom-width: calc(var(--border) * 2.2);
-  border-radius: var(--r-md);
-  background: var(--c-panel);
-  color: var(--c-text);
-  font-family: var(--font-display);
-  font-size: 0.6em;
-  line-height: 1;
-  text-align: center;
-  text-transform: uppercase;
-  vertical-align: 0.15em;
+/* One piece of help: the panel map with the button to press lit, then one
+   word for what it does. The map is <arcade-panel> from panel.js. */
+.ui-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55em;
+  white-space: nowrap;
 }
-.ui-key.is-round { border-radius: 50%; min-width: 0; width: 2.1em; padding-left: 0; padding-right: 0; }
-/* The button a player presses next goes down and up. */
-.ui-key.is-pressing { animation: ui-key-press 1.4s steps(1) infinite; }
-@keyframes ui-key-press {
-  0%, 100% { transform: none; border-bottom-width: calc(var(--border) * 2.2); }
-  50% { transform: translateY(0.14em); border-bottom-width: var(--border); border-color: var(--accent); color: var(--accent); }
-}
+.ui-hint arcade-panel { height: 2.8em; }
+.ui-hint.is-big arcade-panel { height: 3.6em; }
+/* A row of hints. */
+.ui-hints { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6em 2em; }
+/* The map of the button a player presses next goes down and up. */
+arcade-panel.is-pressing { animation: ui-map-press 1.4s steps(1) infinite; }
+@keyframes ui-map-press { 50% { transform: translateY(0.12em) scale(0.96); filter: brightness(1.35); } }
 
 /* A box that holds a group of content above the page. */
 .ui-panel {
@@ -98,7 +88,7 @@
   box-shadow: var(--shadow-drop), 0 0 0 0.3rem rgb(7 6 15 / 70%), inset 0 0 0 0.1rem rgb(255 255 255 / 6%);
 }
 
-/* One choice in a list. "is-focus" is the choice that A selects. */
+/* One choice in a list. "is-focus" is the choice that the main button selects. */
 .ui-button {
   display: block;
   padding: 0.85rem 1.1rem;

@@ -82,18 +82,18 @@ const COVERS = {
     // Rays behind the big star.
     ctx.fillStyle = 'rgb(255 207 63 / 22%)';
     for (let i = -3; i <= 3; i++) ctx.fillRect(75 + i * 14 - 3, 60, 6, 110);
-    Kit.sprite(ctx, STAR, { y: '#b37a12', w: '#b37a12' }, 75 - 28 + 2, 82 + 2, 8);
-    Kit.sprite(ctx, STAR, { y: '#ffcf3f', w: '#fff6c8' }, 75 - 28, 82, 8);
+    Kit.sprite(ctx, STAR, { y: '#a85a10', w: '#a85a10' }, 75 - 28 + 2, 82 + 2, 8);
+    Kit.sprite(ctx, STAR, { y: '#ff9a2e', w: '#ffe2b0' }, 75 - 28, 82, 8);
     Kit.sprite(ctx, STAR, { y: '#58f0e6', w: '#ffffff' }, 14, 70, 3);
     for (let i = 1; i <= 5; i++) { ctx.fillStyle = '#2aa6c9'; ctx.fillRect(22 - i * 2, 66 - i * 4, 2, 3); }
-    Kit.sprite(ctx, STAR, { y: '#ffcf3f', w: '#fff6c8' }, 118, 64, 2);
+    Kit.sprite(ctx, STAR, { y: '#ff9a2e', w: '#ffe2b0' }, 118, 64, 2);
     Kit.sprite(ctx, ROCK, { g: '#8a8fa8', h: '#c4c8dc', d: '#565a72' }, 112, 112, 3);
     ctx.fillStyle = '#2b1452';
     for (let x = 0; x < COVER_WIDTH; x += 2) {
       const height = 26 + Math.round(8 * Math.sin(x / 20) + 5 * Math.sin(x / 9 + 2));
       ctx.fillRect(x, 180 - height, 2, height);
     }
-    Kit.sprite(ctx, CATCHER, { b: '#5ab0ff', c: '#bfe2ff', w: '#fff', k: '#10102a', d: '#2b2b4a' }, 75 - 40, 132, 5);
+    Kit.sprite(ctx, CATCHER, { b: '#4aa8ff', c: '#c4e2ff', w: '#fff', k: '#10102a', d: '#2b2b4a' }, 75 - 40, 132, 5);
     title(ctx, ['STAR', 'CATCHER'], 12, '#ffcf3f', '#3a1060');
     tag(ctx, 'ARCADE  1-2 PLAYERS', '#ffcf3f');
   },
@@ -129,7 +129,7 @@ const COVERS = {
       ctx.fillRect(73, y, 4, 4);
     }
     Kit.disc(ctx, 75, 122, 3, '#ffffff');
-    [[30, '#1f7fa6', '#58e0ff', 1], [120, '#b3601a', '#ffa23f', -1]].forEach(([x, dark, light, forward]) => {
+    [[30, '#1f5fa6', '#4aa8ff', 1], [120, '#b3861a', '#ffcf3f', -1]].forEach(([x, dark, light, forward]) => {
       const baseY = x === 30 ? 150 : 164;
       ctx.fillStyle = '#6a657e';
       ctx.fillRect(x - 14, 166, 28, 2);
@@ -173,14 +173,14 @@ const COVERS = {
     // Speed lines behind the runner, who jumps the gap.
     ctx.fillStyle = '#d8fff0';
     [[10, 100, 30], [2, 112, 40], [14, 124, 28]].forEach(([x, y, width]) => ctx.fillRect(x, y, width, 1));
-    Kit.sprite(ctx, RUNNER, { h: '#5ad1ff', c: '#5ad1ff', s: '#ffd9b0', k: '#10102a', d: '#e8f4ff' }, 46, 88, 6);
+    Kit.sprite(ctx, RUNNER, { h: '#4aa8ff', c: '#4aa8ff', s: '#ffd9b0', k: '#10102a', d: '#e8f4ff' }, 46, 88, 6);
     title(ctx, ['ROOFTOP', 'DASH'], 12, '#4be3a0', '#04241c');
     tag(ctx, 'RUNNER  1-2 PLAYERS', '#4be3a0');
   },
 
   'paint-panic'(ctx) {
-    const colors = ['#ff5fa2', '#3fd8ff', '#ffd23f', '#6be36b'];
-    const dark = ['#b33a6e', '#2590ad', '#b08e22', '#3f9a3f'];
+    const colors = ['#4aa8ff', '#ffcf3f', '#ff4fa3', '#4be3a0'];
+    const dark = ['#2f6fae', '#b08e22', '#b3306e', '#2f9a6c'];
     const tile = 15;
     for (let row = 0; row < 14; row++) {
       for (let column = 0; column < 10; column++) {
@@ -217,35 +217,15 @@ const COVERS = {
     ctx.fillStyle = '#16335a';
     for (let y = 70; y < 180; y += 10) ctx.fillRect(0, y, COVER_WIDTH, 1);
     for (let x = 5; x < COVER_WIDTH; x += 10) ctx.fillRect(x, 70, 1, 110);
-    // One large gamepad with some buttons lit.
-    const x = 15;
-    const y = 96;
-    ctx.fillStyle = '#5ab0ff';
-    ctx.fillRect(x + 8, y - 8, 30, 6);
-    ctx.fillStyle = '#3a4166';
-    ctx.fillRect(x + 82, y - 8, 30, 6);
+    // The control panel of the cabinet, large, with some buttons lit.
+    const MAP_SCALE = 5;
+    const x = Math.round((COVER_WIDTH - Kit.MAP_WIDTH * MAP_SCALE) / 2);
+    const y = 82;
     ctx.fillStyle = '#060814';
-    ctx.fillRect(x + 4, y + 3, 120, 54);
-    ctx.fillRect(x + 1, y + 6, 126, 48);
-    ctx.fillStyle = '#2a315a';
-    ctx.fillRect(x + 2, y, 116, 52);
-    ctx.fillRect(x, y + 3, 120, 46);
-    ctx.fillStyle = '#3a4166';
-    ctx.fillRect(x + 18, y + 10, 10, 30);
-    ctx.fillRect(x + 8, y + 20, 30, 10);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(x + 18, y + 10, 10, 10);
-    ctx.fillStyle = '#3a4166';
-    ctx.fillRect(x + 46, y + 14, 10, 4);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(x + 64, y + 14, 10, 4);
-    [[97, 12, '#ffd23f'], [87, 22, '#3a4166'], [107, 22, '#ff5a5a'], [97, 32, '#6be36b']].forEach(([dx, dy, color]) => {
-      Kit.disc(ctx, x + dx, y + dy, 5, color);
-    });
-    Kit.disc(ctx, x + 48, y + 36, 7, '#0d1026');
-    Kit.disc(ctx, x + 50, y + 34, 4, '#7d86b8');
-    Kit.disc(ctx, x + 72, y + 36, 7, '#0d1026');
-    Kit.disc(ctx, x + 72, y + 36, 4, '#7d86b8');
+    ctx.fillRect(x - 6, y - 4, Kit.MAP_WIDTH * MAP_SCALE + 12, Kit.MAP_HEIGHT * MAP_SCALE + 12);
+    ctx.fillStyle = '#1b2040';
+    ctx.fillRect(x - 8, y - 6, Kit.MAP_WIDTH * MAP_SCALE + 12, Kit.MAP_HEIGHT * MAP_SCALE + 12);
+    Kit.panel.draw(ctx, x - 2, y, { buttons: [0, 3, 8], stick: 'left', player: 1, scale: MAP_SCALE });
     Kit.text(ctx, 'P1  P2  P3  P4', COVER_WIDTH / 2, 164, { color: '#5ab0ff', align: 'center' });
     title(ctx, ['GAMEPAD', 'TEST'], 12, '#5ab0ff', '#0a1a3a');
     tag(ctx, 'TOOL  1-4 PLAYERS', '#5ab0ff');

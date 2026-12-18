@@ -1,1 +1,12 @@
-{}
+{
+  "*": {
+    "rename": {
+      "right": "bottom",
+      "left": "right",
+      "top": "left",
+      "bottom": "top",
+      "l2": "select",
+      "r2": "start"
+    }
+  }
+}

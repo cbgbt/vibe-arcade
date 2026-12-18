@@ -35,9 +35,10 @@ except ImportError:
     # A development computer without python3-evdev: pages use the browser's gamepads.
     PADS = None
 
-# The script tag the server adds to every game page. The shim gives the game a
-# player-ordered navigator.getGamepads().
-SHIM_TAG = b'<script src="/shim.js"></script>'
+# The script tags the server adds to every game page. panel.js gives the game
+# the map of the control panel; the shim gives it a player-ordered
+# navigator.getGamepads().
+SHIM_TAG = b'<script src="/panel.js"></script><script src="/shim.js"></script>'
 
 
 def read_json(path, default):
@@ -218,7 +219,7 @@ class Handler(SimpleHTTPRequestHandler):
             pass  # The page closed.
 
     def send_game_page(self, path):
-        """Send a game's HTML page with the shim as its first script."""
+        """Send a game's HTML page with the kiosk scripts as its first scripts."""
         html = path.read_bytes()
         lower = html.lower()
         at = lower.find(b"<head")

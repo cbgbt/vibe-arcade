@@ -26,7 +26,7 @@ const PIXELS_PER_METER = 10;
 const OVER_LOCK_SECONDS = 1.5;
 const OVER_IDLE_SECONDS = 30;
 const DEMO_OVER_SECONDS = 2;
-const PLAYER_COLORS = ['#5ad1ff', '#ff8a5a'];
+const PLAYER_COLORS = [Kit.playerColor(1), Kit.playerColor(2)];
 const SKY_BANDS = ['#04141c', '#06202a', '#082d38', '#0a3c46', '#0d4d52', '#11615c'];
 
 const RUN_FRAMES = [
@@ -107,7 +107,7 @@ function landsSafely(runner, vy) {
   return false;
 }
 
-/** Return what a robot does with the A button in this step: { press, hold }. */
+/** Return what a robot does with the main button in this step: { press, hold }. */
 function robotButton(runner) {
   const x = scroll + runner.screenX;
   const roof = roofAt(x);
@@ -142,7 +142,7 @@ function updateRunner(runner, dt) {
     return;
   }
   const input = Kit.inputs[runner.index];
-  const button = Kit.attract ? robotButton(runner) : { press: input.aPressed, hold: input.a };
+  const button = Kit.attract ? robotButton(runner) : { press: input.mainPressed, hold: input.main };
   if (button.press && runner.jumpsLeft > 0) {
     runner.vy = -JUMP_SPEED;
     runner.onRoof = false;
@@ -198,7 +198,7 @@ function update(dt) {
     updateRun(dt);
   } else {
     overFor += dt;
-    const pressed = Kit.inputs.some((input) => input.aPressed || input.startPressed);
+    const pressed = Kit.inputs.some((input) => input.mainPressed);
     if (Kit.attract) {
       if (overFor > DEMO_OVER_SECONDS) startRun([true, true]);
     } else if ((pressed && overFor > OVER_LOCK_SECONDS) || overFor > OVER_IDLE_SECONDS) {
@@ -286,12 +286,13 @@ function drawHud() {
 /** Draw the ready screen: the name, how to play, and the lobby. */
 function drawReady() {
   const bob = Math.round(Math.sin(clock * 2.5) * 2);
-  Kit.text(ctx, 'ROOFTOP DASH', Kit.WIDTH / 2, 20 + bob, { color: '#4be3a0', scale: 3, align: 'center', shadow: '#0b4a3c' });
-  const lines = ['JUMP: A     HOLD A TO JUMP HIGHER', 'PRESS A IN THE AIR TO JUMP ONE MORE TIME', 'DO NOT FALL. DO NOT HIT THE RED VENTS'];
+  Kit.text(ctx, 'ROOFTOP DASH', Kit.WIDTH / 2, 14 + bob, { color: '#4be3a0', scale: 3, align: 'center', shadow: '#0b4a3c' });
+  Kit.controlRow(ctx, 47, [{ buttons: [Kit.BUTTON.main], text: 'JUMP', color: '#d8fff0' }]);
+  const lines = ['HOLD LONGER TO JUMP HIGHER', 'IN THE AIR, YOU CAN JUMP ONE MORE TIME', 'DO NOT FALL. DO NOT HIT THE RED VENTS'];
   lines.forEach((line, index) => {
-    Kit.text(ctx, line, Kit.WIDTH / 2, 54 + index * 11, { color: '#d8fff0', align: 'center', shadow: '#000' });
+    Kit.text(ctx, line, Kit.WIDTH / 2, 81 + index * 11, { color: '#d8fff0', align: 'center', shadow: '#000' });
   });
-  Kit.drawLobby(ctx, lobby, PLAYER_COLORS, 96);
+  Kit.drawLobby(ctx, lobby, 115);
 }
 
 /** Draw the end of a run: the winner, or how far one runner went. */
@@ -304,7 +305,7 @@ function drawOver() {
   else if (runners.length > 1) { line = `P${winners[0].index + 1} WINS!`; color = PLAYER_COLORS[winners[0].index]; }
   Kit.text(ctx, line, Kit.WIDTH / 2, 56, { color, scale: 4, align: 'center', shadow: '#000' });
   if (!Kit.attract && overFor > OVER_LOCK_SECONDS && Math.floor(clock * 2.5) % 2 === 0) {
-    Kit.text(ctx, 'PRESS A TO RUN AGAIN', Kit.WIDTH / 2, 96, { color: '#fff', align: 'center', shadow: '#000' });
+    Kit.control(ctx, Kit.WIDTH / 2, 96, { buttons: [Kit.BUTTON.main], text: 'RUN AGAIN', align: 'center' });
   }
 }
 

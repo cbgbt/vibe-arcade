@@ -2,12 +2,12 @@
 //
 // The menu is in one of these modes:
 //   wake    the title screen; any button opens the menu
-//   menu    the shelf of games; A starts the game with the focus
+//   menu    the shelf of games; the main button starts the game with the focus
 //   moving  a game opens or closes; input waits
 //   game    a game runs in a full-screen frame above the menu
 //   admin   the kiosk settings panel is open
 // The menu reads the gamepads in each mode, and closes a game when a player
-// holds Start + Select.
+// holds the meta pair: the two buttons above the stick.
 
 import { fetchGamesText, fetchStatus } from './api.js';
 import { startInput } from './input.js';
@@ -20,7 +20,16 @@ import { showBanner, hideBanner } from './banners.js';
 import { play } from '/ui/sound.js';
 
 const POLL_MS = 3000;        // How often the menu reads the game list and the status.
-const JUMP = 5;              // How many games L and R move the focus.
+const JUMP = 5;              // How many games the right column of buttons moves the focus.
+const HOLD_MS = 2000;        // How long the meta pair is held to close a game or the settings.
+const SETTINGS_HOLD_MS = 3000;   // How long the pair and stick down are held to open the settings.
+
+// What a hold of the meta pair does in each mode.
+const CHORDS = {
+  exit: { id: 'exit', label: 'Keep holding to go back to the menu', ms: HOLD_MS, stick: '' },
+  settings: { id: 'settings', label: 'Keep holding to open the kiosk settings', ms: SETTINGS_HOLD_MS, stick: 'down' },
+  close: { id: 'close', label: 'Keep holding to close', ms: HOLD_MS, stick: '' },
+};
 const IDLE_MS = 180000;      // With no input for this long, the menu shows the title screen again.
 const LAUNCH_MS = 450;       // The length of the motion into a game.
 const RETURN_MS = 320;       // The length of the motion out of a game.
@@ -139,6 +148,7 @@ async function loadStatus() {
     chip.className = 'ui-chip';
     const number = document.createElement('b');
     number.textContent = `P${p.player}`;
+    number.style.color = navigator.arcade.panel.colorOf(p.player);
     chip.append(number, ` ${p.name}`);
     return chip;
   }) : ['No gamepad connected']));
@@ -192,21 +202,25 @@ function openAdmin() {
 startInput({
   press,
   anyButton: () => mode === 'wake',
-  chordLabel: () => (mode === 'game' ? 'Keep holding to go back to the menu'
-    : mode === 'menu' ? 'Keep holding to open the kiosk settings'
-      : mode === 'admin' && !admin.assigning ? 'Keep holding to close' : null),
-  chordProgress(part, label) {
+  chordFor(stickDown) {
+    if (mode === 'game') return CHORDS.exit;
+    if (mode === 'menu') return stickDown ? CHORDS.settings : null;
+    if (mode === 'admin' && !admin.assigning) return CHORDS.close;
+    return null;
+  },
+  chordProgress(part, chord) {
     lastInput = performance.now();
-    $('hold-label').textContent = label;
+    $('hold-label').textContent = chord.label;
+    $('hold-map').setAttribute('stick', chord.stick);
     $('hold').hidden = part < 0.15;
     $('hint').hidden = true;
     $('hold-bar').style.transform = `scaleX(${part})`;
   },
   chordEnd() { $('hold').hidden = true; },
-  chord() {
-    if (mode === 'game') closeGame();
-    else if (mode === 'menu') openAdmin();
-    else if (mode === 'admin') { play('back'); admin.close(); }
+  chord(chord) {
+    if (chord === CHORDS.exit && mode === 'game') closeGame();
+    else if (chord === CHORDS.settings && mode === 'menu') openAdmin();
+    else if (chord === CHORDS.close && mode === 'admin') { play('back'); admin.close(); }
   },
   escape() {
     if (mode === 'game') closeGame();

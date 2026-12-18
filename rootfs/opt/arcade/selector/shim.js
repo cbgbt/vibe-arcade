@@ -21,7 +21,7 @@
   // and no sound, so that a demo cannot take input or make noise.
   const inGame = location.pathname.startsWith('/games/');
   const attract = inGame && new URLSearchParams(location.search).has('attract');
-  navigator.arcade = Object.freeze({ attract });
+  navigator.arcade = Object.freeze({ ...navigator.arcade, attract });
   if (attract) {
     navigator.getGamepads = () => [null, null, null, null];
     for (const name of ['AudioContext', 'webkitAudioContext']) {

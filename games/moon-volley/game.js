@@ -27,8 +27,8 @@ const DEMO_OVER_SECONDS = 3;
 const ROBOT_ERROR = 19;             // A robot misjudges the ball by up to this many pixels.
 const ROBOT_SPEED_FACTOR = 0.9;
 const ROBOT_JUMP_CHANCE = 0.5;
-const SIDE_COLORS = ['#58e0ff', '#ffa23f'];
-const SIDE_DARK = ['#1f7fa6', '#b3601a'];
+const SIDE_COLORS = [Kit.playerColor(1), Kit.playerColor(2)];
+const SIDE_DARK = ['#1f5fa6', '#b3861a'];
 const HOME_X = [80, 240];
 const EARTH_X = 293;
 const EARTH_Y = 62;
@@ -98,7 +98,7 @@ function robotMove(player) {
 /** Move one player for one step. */
 function updatePlayer(player, dt) {
   const input = Kit.inputs[player.side];
-  const move = player.human ? { x: input.x, jump: input.aPressed || input.y < 0 } : robotMove(player);
+  const move = player.human ? { x: input.x, jump: input.mainPressed || input.y < 0 } : robotMove(player);
   const low = player.side === 0 ? PLAYER_RADIUS : NET_X + NET_HALF_WIDTH + PLAYER_RADIUS;
   const high = player.side === 0 ? NET_X - NET_HALF_WIDTH - PLAYER_RADIUS : Kit.WIDTH - PLAYER_RADIUS;
   player.x = Math.max(low, Math.min(high, player.x + move.x * PLAYER_SPEED * dt));
@@ -206,7 +206,7 @@ function update(dt) {
     if ((wait -= dt) <= 0) serve(server);
   } else {
     overFor += dt;
-    const pressed = Kit.inputs.some((input) => input.aPressed || input.startPressed);
+    const pressed = Kit.inputs.some((input) => input.mainPressed);
     if (Kit.attract) {
       if (overFor > DEMO_OVER_SECONDS) startMatch([false, false]);
     } else if ((pressed && overFor > OVER_LOCK_SECONDS) || overFor > OVER_IDLE_SECONDS) {
@@ -301,12 +301,16 @@ function drawHud() {
 /** Draw the ready screen: the name, how to play, and the lobby. */
 function drawReady() {
   const bob = Math.round(Math.sin(clock * 2.5) * 2);
-  Kit.text(ctx, 'MOON VOLLEY', Kit.WIDTH / 2, 20 + bob, { color: '#b48cff', scale: 3, align: 'center', shadow: '#3a2470' });
-  const lines = ['MOVE: D-PAD < >     JUMP: A', 'KEEP THE BALL OFF YOUR GROUND', `FIRST TO ${WIN_POINTS} WINS. ONE PLAYER PLAYS A ROBOT`];
+  Kit.text(ctx, 'MOON VOLLEY', Kit.WIDTH / 2, 14 + bob, { color: '#b48cff', scale: 3, align: 'center', shadow: '#3a2470' });
+  Kit.controlRow(ctx, 44, [
+    { stick: 'lr', text: 'MOVE', color: '#e6e0ff' },
+    { buttons: [Kit.BUTTON.main], text: 'JUMP', color: '#e6e0ff' },
+  ]);
+  const lines = ['KEEP THE BALL OFF YOUR GROUND', `FIRST TO ${WIN_POINTS} WINS. ONE PLAYER PLAYS A ROBOT`];
   lines.forEach((line, index) => {
-    Kit.text(ctx, line, Kit.WIDTH / 2, 54 + index * 11, { color: '#e6e0ff', align: 'center', shadow: '#000' });
+    Kit.text(ctx, line, Kit.WIDTH / 2, 77 + index * 11, { color: '#e6e0ff', align: 'center', shadow: '#000' });
   });
-  Kit.drawLobby(ctx, lobby, SIDE_COLORS, 96);
+  Kit.drawLobby(ctx, lobby, 98);
 }
 
 /** Draw the end of a match. */
@@ -315,7 +319,7 @@ function drawOver() {
   const name = players[winner].human ? `P${winner + 1}` : 'ROBOT';
   Kit.text(ctx, `${name} WINS!`, Kit.WIDTH / 2, 40, { color: SIDE_COLORS[winner], scale: 4, align: 'center', shadow: '#000' });
   if (!Kit.attract && overFor > OVER_LOCK_SECONDS && Math.floor(clock * 2.5) % 2 === 0) {
-    Kit.text(ctx, 'PRESS A TO PLAY AGAIN', Kit.WIDTH / 2, 78, { color: '#fff', align: 'center', shadow: '#000' });
+    Kit.control(ctx, Kit.WIDTH / 2, 76, { buttons: [Kit.BUTTON.main], text: 'PLAY AGAIN', align: 'center' });
   }
 }
 

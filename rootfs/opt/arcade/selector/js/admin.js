@@ -1,7 +1,7 @@
 // admin.js: the kiosk settings panel.
 //
 // The panel shows facts about the kiosk and a list of actions. "Set player
-// order" asks each player to press A in turn and sends the new order to the
+// order" asks each player to press the main button in turn and sends the new order to the
 // server, which binds each USB port to a player number.
 
 import { post } from './api.js';
@@ -28,7 +28,7 @@ export function createAdmin(kiosk) {
   ];
   let focus = 0;
   let assigning = false;
-  let order = [];       // Current player numbers, in the order the players pressed A.
+  let order = [];       // Current player numbers, in the order the players pressed the main button.
   let padCount = 0;
 
   function note(text, html = false) {
@@ -43,7 +43,7 @@ export function createAdmin(kiosk) {
       ['Name', s.hostname ? `${s.hostname}.local` : '…'],
       ['Address', (s.addresses || []).join(', ') || 'No network'],
       ['Image', s.release || '…'],
-      ...pads.map((p) => [`Player ${p.player}`, `${p.name} on ${p.port}${p.configured ? '' : ' (not saved)'}`]),
+      ...pads.map((p) => [`Player ${p.player}`, `${p.name}, ${p.model} on ${p.port}${p.configured ? '' : ' (not saved)'}`]),
     ];
     if (!pads.length) facts.push(['Gamepads', s.pads?.managed ? 'None connected' : 'Player order is not managed on this machine']);
     $('facts').innerHTML = facts.map(([k, v]) => `<dt>${escapeHtml(k)}</dt><dd>${escapeHtml(v)}</dd>`).join('');
@@ -80,7 +80,7 @@ export function createAdmin(kiosk) {
     }
   }
 
-  /** Start the player order steps: each player presses A in turn. */
+  /** Start the player order steps: each player presses the main button in turn. */
   function startAssign() {
     const s = kiosk.status();
     const count = (s?.pads?.players || []).filter(Boolean).length;
@@ -96,10 +96,12 @@ export function createAdmin(kiosk) {
   }
 
   function assignPrompt() {
-    return `Player ${order.length + 1}: press <kbd class="ui-key is-round is-pressing">A</kbd> on your gamepad. <kbd class="ui-key is-round">B</kbd> stops.`;
+    const player = order.length + 1;
+    return `<span>Player ${player}: press</span><arcade-panel buttons="0" player="${player}" class="is-pressing"></arcade-panel>`
+      + '<span>on your panel.</span><arcade-panel buttons="1"></arcade-panel><span>stops.</span>';
   }
 
-  /** One gamepad pressed A during the player order steps. `current` is its player number now. */
+  /** One gamepad pressed the main button during the player order steps. `current` is its player number now. */
   async function assignPick(current) {
     if (order.includes(current)) return;
     order.push(current);

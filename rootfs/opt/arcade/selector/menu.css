@@ -89,7 +89,7 @@ body.mode-wake { --star-hi: 0.85; --star-lo: 0.15; }
 #logo { font-size: 2.4rem; filter: drop-shadow(0.07em 0.07em 0 #2a0f6b) drop-shadow(0 0 0.5em rgb(255 61 154 / 45%)); }
 #pads { margin: 0; display: flex; gap: var(--s-2); color: var(--c-dim); font-size: var(--t-sm); }
 #pads .ui-chip { font-family: var(--font-body); font-weight: 500; font-size: var(--t-sm); padding: 0.35em 0.7em; }
-#pads b { color: var(--accent); font-family: var(--font-display); font-size: 0.7em; margin-right: 0.3em; }
+#pads b { font-family: var(--font-display); font-size: 0.7em; margin-right: 0.3em; }
 
 #hints {
   position: absolute; left: var(--s-edge); right: var(--s-edge); bottom: 1.3rem;
@@ -97,7 +97,7 @@ body.mode-wake { --star-hi: 0.85; --star-lo: 0.15; }
   text-transform: uppercase; letter-spacing: 0.04em;
 }
 #count { margin-left: auto; color: var(--c-text); font-size: var(--t-sm); }
-.is-empty #hints span:not(#count), .is-empty #feature, .is-empty #shelf { visibility: hidden; }
+.is-empty #hints .ui-hint, .is-empty #feature, .is-empty #shelf { visibility: hidden; }
 
 #empty {
   position: absolute; left: 50%; top: 50%; width: 56rem; margin: -5rem 0 0 -28rem;
@@ -177,7 +177,7 @@ body.mode-wake { --star-hi: 0.85; --star-lo: 0.15; }
 .info-description { font-size: var(--t-lg); font-weight: 700; }
 .info-author { margin-top: 0.3rem !important; color: var(--c-dim); min-height: 1.3em; }
 .info-play { margin-top: 1.5rem !important; color: var(--accent); font-size: 1.15rem; }
-.info-play .ui-key { font-size: 0.9em; vertical-align: 0; margin-right: 0.6em; }
+.info-play.ui-hint { display: flex; gap: 0.9em; }
 
 /* ------------------------------------------------------------ shelf of 3D boxes */
 
@@ -352,4 +352,6 @@ body.mode-wake { --star-hi: 0.85; --star-lo: 0.15; }
 #facts dt { color: var(--c-dim); }
 #facts dd { margin: 0; overflow-wrap: anywhere; }
 #actions { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 0.7rem 1.1rem; }
-#admin-note { min-height: 1.6em; margin: var(--s-4) 0 0; color: var(--c-yellow); font-weight: 700; }
+#admin-help { margin: var(--s-4) 0 0; color: var(--c-dim); font-size: var(--t-sm); font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
+#admin-note { min-height: 2.6em; margin: var(--s-3) 0 0; color: var(--c-yellow); font-weight: 700; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5em; }
+#admin-note arcade-panel { height: 3em; }

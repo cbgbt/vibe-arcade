@@ -7,6 +7,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="stylesheet" href="/ui/arcade.css">
   <link rel="stylesheet" href="/menu.css">
+  <script src="/panel.js"></script>
   <script src="/shim.js"></script>
 </head>
 <body class="ui-page mode-wake">
@@ -35,10 +36,10 @@
     <p id="empty" class="ui-panel" hidden>No games yet. Put a USB drive with an <code>arcade-games</code> folder in the Pi.</p>
 
     <footer id="hints">
-      <span><kbd class="ui-key">D-pad</kbd> Choose</span>
-      <span><kbd class="ui-key is-round">A</kbd> Play</span>
-      <span><kbd class="ui-key">L</kbd><kbd class="ui-key">R</kbd> Jump</span>
-      <span><kbd class="ui-key">Start</kbd>+<kbd class="ui-key">Select</kbd> Hold in a game to come back here</span>
+      <span class="ui-hint"><arcade-panel stick="lr"></arcade-panel> Choose</span>
+      <span class="ui-hint"><arcade-panel buttons="0"></arcade-panel> Play</span>
+      <span class="ui-hint"><arcade-panel buttons="4 5"></arcade-panel> Jump 5</span>
+      <span class="ui-hint"><arcade-panel buttons="8 9"></arcade-panel> Hold in a game to come back</span>
       <span id="count" class="ui-label"></span>
     </footer>
   </main>
@@ -53,8 +54,8 @@
   <div id="flash" aria-hidden="true"></div>
 
   <div id="banners">
-    <div id="hint" class="ui-banner" hidden>Hold <kbd class="ui-key">Start</kbd>+<kbd class="ui-key">Select</kbd> to go back to the menu</div>
-    <div id="hold" class="ui-banner" hidden><span id="hold-label">Keep holding to go back</span><i id="hold-bar"></i></div>
+    <div id="hint" class="ui-banner ui-hint" hidden>Hold <arcade-panel buttons="8 9"></arcade-panel> to go back to the menu</div>
+    <div id="hold" class="ui-banner ui-hint" hidden><arcade-panel id="hold-map" buttons="8 9"></arcade-panel><span id="hold-label">Keep holding to go back</span><i id="hold-bar"></i></div>
     <div id="toast" class="ui-banner" hidden></div>
   </div>
 
@@ -63,6 +64,11 @@
       <h2 class="ui-title">Kiosk settings</h2>
       <dl id="facts"></dl>
       <ul id="actions"></ul>
+      <p id="admin-help" class="ui-hints">
+        <span class="ui-hint"><arcade-panel stick="all"></arcade-panel> Move</span>
+        <span class="ui-hint"><arcade-panel buttons="0"></arcade-panel> Select</span>
+        <span class="ui-hint"><arcade-panel buttons="1"></arcade-panel> Back</span>
+      </p>
       <p id="admin-note"></p>
     </div>
   </div>

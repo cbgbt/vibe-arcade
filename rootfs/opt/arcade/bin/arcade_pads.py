@@ -49,6 +49,11 @@ GENERIC_BUTTONS = {
 }
 
 
+# The key in pads.json for the entry that applies to every gamepad model
+# that has no entry of its own.
+ALL_MODELS = "*"
+
+
 def read_json(path, default):
     """Return the JSON content of `path`, or `default` when it is absent or bad."""
     try:
@@ -92,7 +97,8 @@ class Source:
         caps = dev.capabilities(absinfo=True)
         keys = caps.get(e.EV_KEY, [])
         self.abs = dict(caps.get(e.EV_ABS, []))
-        custom = models.get(self.model, {}).get("buttons")
+        model = models.get(self.model) or models.get(ALL_MODELS, {})
+        custom = model.get("buttons")
         if custom:
             self.table = {int(k, 0): v for k, v in custom.items()}
         elif any(0x130 <= k <= 0x13E for k in keys):
@@ -100,6 +106,11 @@ class Source:
         else:
             self.table = GENERIC_BUTTONS
         spec = self.table is not GENERIC_BUTTONS
+        # "rename" moves buttons after the table gave them names. It is how the
+        # cabinet puts the main action on the button where the hand rests.
+        rename = model.get("rename", {})
+        if rename:
+            self.table = {code: rename.get(name, name) for code, name in self.table.items()}
         self.has_hat = e.ABS_HAT0X in self.abs
         # Z and RZ are triggers on a gamepad-layout device with a right stick
         # on RX and RY; on other devices Z and RZ are the right stick.

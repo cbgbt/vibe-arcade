@@ -25,8 +25,8 @@ const COMET_CHANCE = 0.09;
 const ITEM_HALF = 7;                // From the left edge of an item to its center.
 const AI_THINK_SECONDS = 0.2;
 const AI_ROCK_MARGIN = 26;          // A demo bot keeps this far from a rock above it.
-const PLAYER_COLORS = ['#5ab0ff', '#ff7fb0'];
-const BOWL_COLORS = ['#bfe2ff', '#ffd0e2'];
+const PLAYER_COLORS = [Kit.playerColor(1), Kit.playerColor(2)];
+const BOWL_COLORS = ['#c4e2ff', '#fff1bf'];
 const SKY_BANDS = ['#0b0b2a', '#141040', '#23155a', '#3a1c6e', '#5a2479', '#7e2f7c'];
 
 const STAR = ['...y...', '..yyy..', 'yywyyyy', '.yyyyy.', '.yyyyy.', 'yyy.yyy', 'yy...yy'];
@@ -43,7 +43,8 @@ const BOT = [
   '...dd......dd...',
 ];
 const KINDS = {
-  star: { rows: STAR, palette: { y: '#ffcf3f', w: '#fff6c8' }, points: 1, color: '#ffcf3f' },
+  // Orange, so that a star is not the yellow of Player 2.
+  star: { rows: STAR, palette: { y: '#ff9a2e', w: '#ffe2b0' }, points: 1, color: '#ff9a2e' },
   comet: { rows: STAR, palette: { y: '#58f0e6', w: '#ffffff' }, points: 3, color: '#58f0e6' },
   rock: { rows: ROCK, palette: { g: '#8a8fa8', h: '#c4c8dc', d: '#565a72' }, points: -ROCK_COST, color: '#8a8fa8' },
 };
@@ -190,7 +191,7 @@ function update(dt) {
     updatePlay(dt);
   } else {
     overFor += dt;
-    const pressed = Kit.inputs.some((input) => input.aPressed || input.startPressed);
+    const pressed = Kit.inputs.some((input) => input.mainPressed);
     if (Kit.attract) {
       if (overFor > DEMO_OVER_SECONDS) startRound([true, true]);
     } else if ((pressed && overFor > OVER_LOCK_SECONDS) || overFor > OVER_IDLE_SECONDS) {
@@ -251,15 +252,16 @@ function drawHud() {
 /** Draw the ready screen: the name, how to play, and the lobby. */
 function drawReady() {
   const bob = Math.round(Math.sin(clock * 2.5) * 2);
-  Kit.text(ctx, 'STAR CATCHER', Kit.WIDTH / 2, 22 + bob, { color: '#ffcf3f', scale: 3, align: 'center', shadow: '#7a2f7c' });
+  Kit.text(ctx, 'STAR CATCHER', Kit.WIDTH / 2, 15 + bob, { color: '#ffcf3f', scale: 3, align: 'center', shadow: '#7a2f7c' });
   const rows = [['star', '+1'], ['comet', '+3'], ['rock', `-${ROCK_COST}`]];
   rows.forEach(([kind, label], index) => {
     const x = 70 + index * 66;
-    Kit.sprite(ctx, KINDS[kind].rows, KINDS[kind].palette, x, 56, SPRITE_SCALE);
-    Kit.text(ctx, label, x + 20, 56, { color: KINDS[kind].color, scale: 2, shadow: '#000' });
+    Kit.sprite(ctx, KINDS[kind].rows, KINDS[kind].palette, x, 48, SPRITE_SCALE);
+    Kit.text(ctx, label, x + 20, 48, { color: KINDS[kind].color, scale: 2, shadow: '#000' });
   });
-  Kit.text(ctx, 'MOVE: D-PAD < >   MOST POINTS IN 60 SECONDS WINS', Kit.WIDTH / 2, 82, { color: '#d9d4ff', align: 'center', shadow: '#000' });
-  Kit.drawLobby(ctx, lobby, PLAYER_COLORS, 102);
+  Kit.controlRow(ctx, 69, [{ stick: 'lr', text: 'MOVE', color: '#d9d4ff' }]);
+  Kit.text(ctx, `MOST POINTS IN ${ROUND_SECONDS} SECONDS WINS`, Kit.WIDTH / 2, 102, { color: '#d9d4ff', align: 'center', shadow: '#000' });
+  Kit.drawLobby(ctx, lobby, 114);
 }
 
 /** Draw the end of a round: the winner, or the score of one player. */
@@ -273,7 +275,7 @@ function drawOver() {
   Kit.text(ctx, 'TIME!', Kit.WIDTH / 2, 44, { color: '#fff', scale: 2, align: 'center', shadow: '#000' });
   Kit.text(ctx, line, Kit.WIDTH / 2, 68, { color, scale: 4, align: 'center', shadow: '#000' });
   if (!Kit.attract && overFor > OVER_LOCK_SECONDS && Math.floor(clock * 2.5) % 2 === 0) {
-    Kit.text(ctx, 'PRESS A TO PLAY AGAIN', Kit.WIDTH / 2, 112, { color: '#fff', align: 'center', shadow: '#000' });
+    Kit.control(ctx, Kit.WIDTH / 2, 104, { buttons: [Kit.BUTTON.main], text: 'PLAY AGAIN', align: 'center' });
   }
 }
 

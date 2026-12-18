@@ -53,7 +53,8 @@ is the rule for its content. In short:
 `just check` examines each game against the standard. The sample games use a
 shared `kit.js` (pixel screen, input, sound, join screen); each folder has
 its own copy, because a folder must work alone. `games/.make/` has the
-scripts that drew the covers and recorded the video demo.
+scripts that drew the covers and recorded the video demo; they read
+`panel.js` from its place in this repo.
 
 There are four procedures to put games on the Pi. Each one makes the games
 on the Pi the same as `games/`, so a game that is not in `games/` is removed.
@@ -71,12 +72,24 @@ on the Pi the same as `games/`, so a game that is not in `games/` is removed.
 What a game gets from the kiosk:
 
 - `navigator.getGamepads()[0]` is always Player 1 and `[1]` is Player 2. All
-  gamepads have the "standard" mapping (A is button 0, Select 8, Start 9,
-  d-pad 12 to 15). A short press is not lost when the page draws slowly.
+  gamepads have the "standard" mapping. Button 0 is the main action, the
+  bottom left of the six buttons. A short press is not lost when the page
+  draws slowly.
 - `navigator.arcade.attract` is `true` when the menu shows the game as a demo.
-- Start + Select held for 2 seconds closes the game. A game must not use
-  that chord.
+- `navigator.arcade.panel` draws the map of the control panel, so a game
+  shows which button to press without a name.
+- The two buttons above the stick, held together for 2 seconds, close the
+  game. A game must not use that chord.
 - The pointer is hidden.
+
+## The control panel
+
+The cabinet has two panels. Each has a stick, two buttons above the stick,
+and six buttons right of the stick. The buttons have no labels, so no screen
+names a button: it shows a small map of the panel with the button lit.
+`rootfs/opt/arcade/selector/panel.js` draws the map for the kiosk and for
+the games. [docs/design-system.md](docs/design-system.md) has the rules, the
+job of each position, and the chords.
 
 ## The menu and the design system
 
@@ -86,7 +99,7 @@ that shows the demo of the game that has the focus.
 its principles, colors, type, components, motion and sounds. Its files are
 in `rootfs/opt/arcade/selector/ui/` and the kiosk serves them at `/ui/`.
 
-Menu controls: d-pad chooses, A plays, L and R jump 5 games. After 3 minutes
+Menu controls: the stick chooses, the main button plays, and the two buttons of the right column jump 5 games. After 3 minutes
 with no input the menu shows the title screen again.
 
 ## Player order
@@ -105,9 +118,9 @@ port is Player 1 is not known until it is measured on the Pi.
 
 To measure and save it one time:
 
-1. On the Pi, connect the gamepads. On the menu, hold Start + Select for
-   2 seconds to open the kiosk settings.
-2. Select **Set player order**. Each player presses A in turn.
+1. On the menu, open the kiosk settings: hold the two buttons above the
+   stick and pull the stick down for 3 seconds.
+2. Select **Set player order**. Each player presses the main button in turn.
    The Pi saves the map in `/var/lib/arcade/players.json` and uses it
    immediately.
 3. On this computer, run `just players gamepi.local` and commit
@@ -115,8 +128,14 @@ To measure and save it one time:
 
 The **Gamepad Test** game shows what each player's gamepad sends.
 
-A gamepad model with a button layout that is wrong can get its own table in
-`config/pads.json`, keyed by USB id:
+`config/pads.json` puts the buttons in the correct positions. The `*` entry
+is for the cabinet's panels: `rename` moves the buttons that the panel's
+controller reports, so that the main action is the bottom left of the six
+buttons and the two above the stick are the meta pair.
+
+A different gamepad model can get its own entry, keyed by USB id (the kiosk
+settings show it). An entry can have `rename`, and a `buttons` table from
+kernel codes to names:
 
 ```json
 { "0079:0011": { "buttons": { "0x120": "top", "0x121": "right", "0x122": "bottom", "0x123": "left", "0x128": "select", "0x129": "start" } } }
@@ -129,8 +148,8 @@ Button names: `bottom` `right` `left` `top` `l1` `r1` `l2` `r2` `select`
 
 - **SSH:** `ssh pi@gamepi.local`. Keys only. User `pi` has no password and
   uses `sudo` without one.
-- **Kiosk settings:** on the menu, hold Start + Select for 2 seconds (or
-  press F1 on a keyboard). It shows the address and the gamepads, and can
+- **Kiosk settings:** on the menu, hold the two buttons above the stick and
+  pull the stick down for 3 seconds (or press F1 on a keyboard). It shows the address and the gamepads, and can
   restart or shut down the Pi. Use **Shut down the Pi** before you remove
   power.
 - **Leave the kiosk:** connect a keyboard and press Alt+F4. The desktop

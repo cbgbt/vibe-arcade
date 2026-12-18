@@ -25,8 +25,8 @@ const STAR_TOUCH = 9;
 const SPLAT_RADIUS = 3.2;           // In tiles.
 const LABEL_SECONDS = 4;            // How long the "P1" labels show at the start.
 const NO_OWNER = -1;
-const COLORS = ['#ff5fa2', '#3fd8ff', '#ffd23f', '#6be36b'];
-const FLOOR_COLORS = ['#b33a6e', '#2590ad', '#b08e22', '#3f9a3f'];
+const COLORS = [1, 2, 3, 4].map(Kit.playerColor);
+const FLOOR_COLORS = ['#2f6fae', '#b08e22', '#b3306e', '#2f9a6c'];
 const START_TILES = [[2, 2], [COLUMNS - 3, ROWS - 3], [COLUMNS - 3, 2], [2, ROWS - 3]];
 
 const ctx = Kit.screen();
@@ -160,7 +160,7 @@ function update(dt) {
     updatePlay(dt);
   } else {
     overFor += dt;
-    const pressed = Kit.inputs.some((input) => input.aPressed || input.startPressed);
+    const pressed = Kit.inputs.some((input) => input.mainPressed);
     if ((pressed && overFor > OVER_LOCK_SECONDS) || overFor > OVER_IDLE_SECONDS) {
       lobby.reset();
       mode = 'ready';
@@ -244,13 +244,14 @@ function drawReady() {
   const left = Kit.WIDTH / 2 - Kit.textWidth(title, 3) / 2;
   [...title].forEach((char, index) => {
     const bob = Math.round(Math.sin(clock * 3 + index * 0.6) * 2);
-    Kit.text(ctx, char, left + index * 18, 20 + bob, { color: COLORS[index % COLORS.length], scale: 3, shadow: '#000' });
+    Kit.text(ctx, char, left + index * 18, 14 + bob, { color: COLORS[index % COLORS.length], scale: 3, shadow: '#000' });
   });
-  const lines = ['MOVE: D-PAD', `PAINT THE MOST FLOOR IN ${ROUND_SECONDS} SECONDS`, 'GET A WHITE STAR FOR A BIG SPLAT', 'ROBOTS TAKE THE COLORS WITH NO PLAYER'];
+  Kit.controlRow(ctx, 47, [{ stick: 'all', text: 'MOVE', color: '#f0e8ff' }]);
+  const lines = [`PAINT THE MOST FLOOR IN ${ROUND_SECONDS} SECONDS`, 'GET A WHITE STAR FOR A BIG SPLAT', 'ROBOTS TAKE THE COLORS WITH NO PLAYER'];
   lines.forEach((line, index) => {
-    Kit.text(ctx, line, Kit.WIDTH / 2, 52 + index * 11, { color: '#f0e8ff', align: 'center', shadow: '#000' });
+    Kit.text(ctx, line, Kit.WIDTH / 2, 81 + index * 11, { color: '#f0e8ff', align: 'center', shadow: '#000' });
   });
-  Kit.drawLobby(ctx, lobby, COLORS, 104);
+  Kit.drawLobby(ctx, lobby, 115);
 }
 
 /** Draw the end of a round: the winner, and the part of the floor of each painter. */
@@ -269,7 +270,7 @@ function drawOver() {
     Kit.text(ctx, `${percent}%`, x, 92, { color: COLORS[painter.index], scale: 2, align: 'center', shadow: '#000' });
   });
   if (overFor > OVER_LOCK_SECONDS && Math.floor(clock * 2.5) % 2 === 0) {
-    Kit.text(ctx, 'PRESS A TO PLAY AGAIN', Kit.WIDTH / 2, 130, { color: '#fff', align: 'center', shadow: '#000' });
+    Kit.control(ctx, Kit.WIDTH / 2, 120, { buttons: [Kit.BUTTON.main], text: 'PLAY AGAIN', align: 'center' });
   }
 }
 

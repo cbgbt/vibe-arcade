@@ -33,7 +33,8 @@ A game can use them too: `<link rel="stylesheet" href="/ui/arcade.css">`.
 | `ui/arcade.css` | One link that loads the three style files below. |
 | `ui/tokens.css` | The values: colors, type, space, shape, motion. |
 | `ui/fonts.css`, `ui/fonts/` | The two fonts and their license files. |
-| `ui/components.css` | The parts: title, logo, chip, key, panel, button, banner, blink, tube lines. |
+| `ui/components.css` | The parts: title, logo, chip, hint, panel, button, banner, blink, tube lines. |
+| `panel.js` (one folder up) | The map of the control panel, for the kiosk and the games. |
 | `ui/sound.js` | The sound effects. |
 
 The menu's own layout is in `selector/menu.css` and its code in
@@ -93,7 +94,9 @@ is the distance from the screen edge to content. Corners are small:
 | `ui-logo` | The large chrome letters of the kiosk name. |
 | `ui-label` | A short upper-case label in the display font. |
 | `ui-chip` | A fact in a small box. `is-lit` gives it the accent color. |
-| `ui-key` | A gamepad button in help text. `is-round` for A, B, X, Y. `is-pressing` for the button the player presses next. |
+| `ui-hint` | A panel map and one word for what it does. `is-big` for the Play prompt. |
+| `ui-hints` | A row of hints. |
+| `arcade-panel.is-pressing` | The map moves down and up: the button the player presses next. |
 | `ui-panel` | A box for content above the page. |
 | `ui-button` | One choice in a list. `is-focus` is the choice that A selects. `is-danger` for an action that stops the Pi. |
 | `ui-banner` | A short message. |
@@ -103,9 +106,97 @@ is the distance from the screen edge to content. Corners are small:
 Rules:
 
 - Exactly one thing has the focus. It has the accent border and a light.
-- Help text shows the button as a `ui-key`, then one word for what it does.
+- Help text is a `ui-hint`: the panel map, then one word for what it does.
 - A panel has one title, facts, then choices. The safe choice has the focus
   when the panel opens.
+
+## The panel map
+
+The buttons of the cabinet have no labels, and there is no Start or Select
+button. So no screen names a button with a letter or a word. A screen shows
+the **panel map**: a small picture of one player's panel with the button to
+press lit.
+
+```
+ (8)(9)        (2)(3)(4)      8, 9: the two buttons above the stick
+ stick         (0)(1)(5)      0 to 5: the six buttons right of the stick
+```
+
+The numbers are the button indexes that a page reads in
+`navigator.getGamepads()`. The middle column of the six is a little higher,
+as on the cabinet.
+
+### Rules
+
+- **Show the map, do not name the button.** Write the action as a word and
+  the button as a map: map, then "Play". Never "Press A".
+- **The whole panel, always.** The map shows the stick, the two top buttons
+  and the six, and only the lit part changes. A person learns one shape.
+- **Position is the only signal.** The buttons of one panel all have the same
+  color, so the map does not use color to tell one button from another.
+- **The lit color is the player.** Player 1's panel is blue and Player 2's is
+  yellow. A map for one player is lit in that player's color. A map for all
+  players is lit white.
+- **One map for each action.** A chord is one map with all its buttons lit.
+  Two actions are two maps.
+- **Size.** In a line of text the map is two times as high as the capital
+  letters. On a pixel screen it is 25 x 14 pixels, or a whole multiple.
+
+### What each position does
+
+| Position | Index | Kiosk screens | Games |
+| --- | --- | --- | --- |
+| Bottom left of the six | 0 | Do it: play, select, join | The main action |
+| Bottom middle | 1 | Back | The second action |
+| Top left, top middle | 2, 3 | Not used | More actions |
+| Right column, top and bottom | 4, 5 | Jump 5 games back, forward | More actions |
+| The two above the stick | 8, 9 | The meta pair | Free, one at a time |
+| Stick | | Move the focus | Move |
+
+The main action is where the first finger of the right hand rests.
+`config/pads.json` moves the buttons that the cabinet's controller reports to
+these positions.
+
+### The meta pair
+
+The two buttons above the stick, held together, are the meta key. A player
+does not hold them by accident, because they are away from the play hand.
+
+| Chord | Where | Result |
+| --- | --- | --- |
+| Hold the pair for 2 seconds | In a game | Back to the menu |
+| Hold the pair and pull the stick down for 3 seconds | On the menu | Kiosk settings |
+| Hold the pair for 2 seconds | In the kiosk settings | Close the settings |
+
+The kiosk settings have a harder chord because they can shut down the Pi.
+
+### How to draw it
+
+`panel.js` is the one place that knows the shape. The kiosk gives it to every
+page as `navigator.arcade.panel`.
+
+```html
+<arcade-panel buttons="0"></arcade-panel> Play
+<arcade-panel buttons="8 9" stick="down"></arcade-panel>
+<arcade-panel stick="lr" player="1"></arcade-panel>
+```
+
+```js
+const panel = navigator.arcade.panel;
+element.innerHTML = panel.svg({ buttons: [0], player: 2 });   // SVG markup
+panel.draw(ctx, x, y, { buttons: [0], player: 1 });           // pixels on a canvas
+```
+
+| Option | Value |
+| --- | --- |
+| `buttons` | The indexes to light. |
+| `stick` | `left`, `right`, `up`, `down`, `lr`, `ud`, `all`, or a list of directions: the directions to show. |
+| `player` | 1 to 4, for the lit color. Leave it out for all players. |
+| `scale` | `draw` only: the size of one cell. The map is `panel.WIDTH` x `panel.HEIGHT` cells. |
+| `dim` | `draw` only: the color of the parts that are not lit. |
+
+`panel.colorOf(player)` gives the lit color, for text or shapes that go with
+the map.
 
 ## The menu
 
