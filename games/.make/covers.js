@@ -11,11 +11,6 @@ const TITLE_SCALE = 3;
 const TITLE_LINE = 25;      // From the top of one title line to the top of the next.
 
 const STAR = ['...y...', '..yyy..', 'yywyyyy', '.yyyyy.', '.yyyyy.', 'yyy.yyy', 'yy...yy'];
-const ROCK = ['..gggg..', '.gghggg.', 'gghggggg', 'gggggdgg', 'ggdggggg', '.gggggd.', '..gddd..'];
-const CATCHER = [
-  'c..............c', 'cc............cc', 'cccccccccccccccc', '.cccccccccccccc.', '..bbbbbbbbbbbb..',
-  '..bwkbbbbbbwkb..', '..bbbbbbbbbbbb..', '..dd.dd..dd.dd..', '...dd......dd...',
-];
 const RUNNER = ['..hhh..s', '..ssk.c.', '..sss.c.', '.ccccc..', 's.ccc...', '..ccc...', '..d.dd..', '.d......'];
 
 /** Draw horizontal bands of color from the top to the bottom of the cover. */
@@ -76,28 +71,6 @@ function crescent(ctx, x, y, radius, cutX, cutY, cutRadius, color) {
 }
 
 const COVERS = {
-  'star-catcher'(ctx) {
-    bands(ctx, ['#0b0b2a', '#141040', '#23155a', '#3a1c6e', '#5a2479', '#7e2f7c', '#a8407c', '#d0567a']);
-    sky(ctx, 150, 7, ['#ffffff', '#8f86c9']);
-    // Rays behind the big star.
-    ctx.fillStyle = 'rgb(255 207 63 / 22%)';
-    for (let i = -3; i <= 3; i++) ctx.fillRect(75 + i * 14 - 3, 60, 6, 110);
-    Kit.sprite(ctx, STAR, { y: '#a85a10', w: '#a85a10' }, 75 - 28 + 2, 82 + 2, 8);
-    Kit.sprite(ctx, STAR, { y: '#ff9a2e', w: '#ffe2b0' }, 75 - 28, 82, 8);
-    Kit.sprite(ctx, STAR, { y: '#58f0e6', w: '#ffffff' }, 14, 70, 3);
-    for (let i = 1; i <= 5; i++) { ctx.fillStyle = '#2aa6c9'; ctx.fillRect(22 - i * 2, 66 - i * 4, 2, 3); }
-    Kit.sprite(ctx, STAR, { y: '#ff9a2e', w: '#ffe2b0' }, 118, 64, 2);
-    Kit.sprite(ctx, ROCK, { g: '#8a8fa8', h: '#c4c8dc', d: '#565a72' }, 112, 112, 3);
-    ctx.fillStyle = '#2b1452';
-    for (let x = 0; x < COVER_WIDTH; x += 2) {
-      const height = 26 + Math.round(8 * Math.sin(x / 20) + 5 * Math.sin(x / 9 + 2));
-      ctx.fillRect(x, 180 - height, 2, height);
-    }
-    Kit.sprite(ctx, CATCHER, { b: '#4aa8ff', c: '#c4e2ff', w: '#fff', k: '#10102a', d: '#2b2b4a' }, 75 - 40, 132, 5);
-    title(ctx, ['STAR', 'CATCHER'], 12, '#ffcf3f', '#3a1060');
-    tag(ctx, 'ARCADE  1-2 PLAYERS', '#ffcf3f');
-  },
-
   'moon-volley'(ctx) {
     bands(ctx, ['#07061a']);
     sky(ctx, 150, 21, ['#ffffff', '#6d6a99']);

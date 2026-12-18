@@ -553,11 +553,10 @@ consistent. Use the same name for the same event in all games.
 ## The sound of the cabinet
 
 All sample games, so that a reader sees the whole cabinet's sound in one
-place. The songs of the four games are written again soon; the effects stay.
+place.
 
 | Game | Key | Tempo | Main loop | Songs | Effects |
 | --- | --- | --- | --- | --- | --- |
-| Star Catcher | E major | 120 (two beats are a second of the round clock) | 60 s (one round) | main, lobby, countdown, win, draw | count, warn, recover, select (`ui`); go, catch, comet (`reward`); crash (`impact`); timeup (`big`) |
 | Moon Volley | F Lydian | 120, 3 rows a beat (shuffle) | 64 s | main, lobby (104), kickoff, victory, defeat (96) | join, count, serve, touchdown, wall, bounce, matchPoint, select (`ui`); jump, hit, net (`action`); point (`reward`); spike, ground (`impact`) |
 | Rooftop Dash | F# minor | 156, faster with the run (to 172) | 49 s | main, lobby, countin, win, over | step (`texture`); land, select (`ui`); jump, airjump, near (`action`); go, milestone, best (`reward`); fall, vent (`impact`) |
 | Paint Panic | B-flat major | 120 | 48 s (after a count-in bar) | main, lobby, win, lose, draw | paint (`texture`); join, count, warn, star, tally (`ui`); go, lead (`reward`); splat (`impact`); end, crown (`big`) |

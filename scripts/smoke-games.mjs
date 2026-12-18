@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url';
 import { CHROMIUM_ARGS, loadPlaywright } from './browser.mjs';
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..');
-const ROUND_MODES = { 'star-catcher': ['play'], 'moon-volley': ['rally', 'point'], 'rooftop-dash': ['run'], 'paint-panic': ['play'] };
+const ROUND_MODES = { 'moon-volley': ['rally', 'point'], 'rooftop-dash': ['run'], 'paint-panic': ['play'] };
 const ROUND_TIMEOUT = 15000;    // ms from the join to the round: the lobby (3 s) and the count.
 const args = process.argv.slice(2);
 const browserArg = args.indexOf('--browser');

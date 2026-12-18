@@ -35,13 +35,13 @@ kit, `kit.js`, `kit-audio.js` and `kit-feel.js`. See "The kit".
 
 ```json
 {
-  "title": "Star Catcher",
+  "title": "Moon Volley",
   "players": "1-2",
-  "description": "Catch stars, not rocks",
-  "genre": "Arcade",
+  "description": "Low-gravity volleyball. First to 5 wins",
+  "genre": "Sports",
   "year": 2026,
   "author": "Office Games",
-  "accent": "#ffcf3f",
+  "accent": "#b48cff",
   "demo": "attract"
 }
 ```

@@ -93,7 +93,7 @@ test('the level class gives the priority, the limit and the ducking', () => {
 });
 
 test('the game sound files are valid', () => {
-  for (const game of ['star-catcher', 'moon-volley', 'rooftop-dash', 'paint-panic', 'pad-test']) {
+  for (const game of ['moon-volley', 'rooftop-dash', 'paint-panic', 'pad-test']) {
     load(['kit-audio.js', `${game}/sound.js`]);
   }
 });
