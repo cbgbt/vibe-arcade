@@ -35,8 +35,10 @@ systemctl mask userconfig.service
 touch /etc/cloud/cloud-init.disabled
 # No SSH server: the kiosk is on shared networks, and an admin uses a
 # keyboard at the cabinet. (The stock image has it off; this makes sure.)
-systemctl disable ssh.service
-systemctl mask ssh.service
+# ssh.socket would start a server on a connection, and sshswitch turns the
+# server on when the card's boot partition has a file named ssh.
+systemctl disable ssh.service ssh.socket sshswitch.service
+systemctl mask ssh.service ssh.socket sshswitch.service
 # The text console that logs in as pi is the second one (Ctrl+Alt+F2), for an
 # admin with a keyboard when the desktop does not start. The first console
 # has no login: the boot splash is on it, and a login there shows text for a
