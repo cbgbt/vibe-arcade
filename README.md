@@ -1,8 +1,12 @@
-# gamepi: the office Pi game kiosk
+# Vibe Arcade
 
-This repo builds the SD card for the office Raspberry Pi 5. The Pi starts in a
-full-screen game menu that USB gamepads control. No keyboard or mouse is
-necessary.
+Vibe Arcade is the game kiosk of the office arcade cabinet. This repo builds
+the SD card for the cabinet's Raspberry Pi 5. The Pi starts in a full-screen
+game menu that the cabinet's two control panels operate. No keyboard or
+mouse is necessary.
+
+`gamepi` is the network name of the Pi and the name of the image file. It
+is a setting in `config/site.env`, not the name of the product.
 
 ## Principles
 

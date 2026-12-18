@@ -1,4 +1,4 @@
-# Office Pi game kiosk: build the SD card image, test it in a VM, flash it.
+# Vibe Arcade: build the SD card image, test it in a VM, flash it.
 
 # List the recipes.
 default:
