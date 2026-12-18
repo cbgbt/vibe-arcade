@@ -27,7 +27,8 @@ const game = join(here, '..', 'paint-panic');
 const modulePath = process.env.PLAYWRIGHT ? pathToFileURL(join(process.env.PLAYWRIGHT, 'index.mjs')).href : 'playwright-core';
 const { chromium } = await import(modulePath);
 
-const browser = await chromium.launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {});
+// --password-store=basic: the test browser must not ask the desktop's keyring for a key.
+const browser = await chromium.launch({ args: ['--password-store=basic'], ...(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {}) });
 const page = await browser.newPage();
 await page.goto(pathToFileURL(join(game, 'index.html')).href);
 

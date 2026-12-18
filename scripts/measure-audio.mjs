@@ -394,7 +394,8 @@ function ffmpegMeasure(folder, name, base64) {
 }
 
 const chromium = await loadChromium();
-const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
+// --password-store=basic: the test browser must not ask the desktop's keyring for a key.
+const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required', '--password-store=basic'] });
 const work = crossCheck ? mkdtempSync(join(tmpdir(), 'measure-audio-')) : null;
 
 /**
