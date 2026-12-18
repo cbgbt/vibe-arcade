@@ -1,0 +1,6 @@
+# Every Chromium on the kiosk keeps its own password store and does not use
+# the desktop keyring. User pi logs in with no password, so the keyring is
+# locked, and a Chromium that asks for it makes the desktop show a prompt.
+# The kiosk gives this flag itself; this file is for a Chromium that an admin
+# starts from the desktop.
+export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --password-store=basic"
