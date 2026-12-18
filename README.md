@@ -14,9 +14,13 @@ is a setting in `config/site.env`, not the name of the product.
   one command writes the card, so a card that fails is replaced in minutes.
 - **The kiosk works with no network.** All software is in the image. The
   network is only for an admin who uses SSH.
-- **A USB port is a player.** The player number of a gamepad comes from the
-  port it is in, and that map is one file in this repo. It does not depend on
-  which gamepad a person presses first.
+- **A USB port is a player.** The player number of a control panel comes
+  from the USB port it is in, and that map is one file in this repo. It does
+  not depend on which panel a person presses first.
+- **Show the button, do not name it.** The cabinet's buttons have no labels,
+  so each screen shows a map of the panel with the button lit.
+- **Levels are measured.** Each game's music and effects have a target
+  loudness, and a meter fails a sound that is outside it.
 - **A game is a folder.** A folder with an `index.html` is a game. There is
   no shared list to edit.
 - **Secrets stay out of git and out of the image.** The Wi-Fi password and
@@ -25,14 +29,18 @@ is a setting in `config/site.env`, not the name of the product.
 ## Use
 
 Tools: `just`, `qemu-user-static-aarch64` (build), `qemu-system-aarch64-core`
-(VM test). The scripts use `sudo` to mount images and to write the card.
+(VM test), `node` (checks). The scripts use `sudo` to mount images and to
+write the card. The loudness meter and the tools that draw pictures also
+need Playwright with Chromium; each tool says what to set when it is absent.
 
 | Command | Result |
 | --- | --- |
 | `just build` | Makes `out/gamepi.img`. The first build downloads the OS and installs packages (some minutes). Later builds take seconds. |
 | `just flash /dev/sdX` | Erases the card, writes the image, checks it, and adds the site settings. |
 | `just usb /run/media/$USER/DRIVE` | Puts `games/` on a USB drive as `arcade-games/`. |
-| `just check` | Examines the games against the standard and the scripts for syntax errors. |
+| `just check` | Examines the games against the standard, tests the game kit, and examines all scripts for syntax errors. |
+| `just kit` | Copies the shared game code from `games/.kit/` into each game. |
+| `just measure-audio` | Measures the music and effects of each game against the sound standard. |
 | `just card-games /dev/sdX` | Puts `games/` on a kiosk card that is in this computer. No new flash. |
 | `just push-games gamepi.local` | Puts `games/` on a Pi that is on the network, through SSH. |
 | `just dev` | Runs the menu and the games on this computer at <http://localhost:8080/>. |
@@ -54,11 +62,19 @@ is the rule for its content. In short:
 - A demo (optional): the game plays itself in attract mode, or a short
   `demo.webm` video. The menu shows it when the game has the focus.
 
-`just check` examines each game against the standard. The sample games use a
-shared `kit.js` (pixel screen, input, sound, join screen); each folder has
-its own copy, because a folder must work alone. `games/.make/` has the
-scripts that drew the covers and recorded the video demo; they read
-`panel.js` from its place in this repo.
+`just check` examines each game against the standard.
+
+The sample games stand on a shared kit: a pixel screen, input, the join
+screen, a chip sound engine with music, and tools for game feel (hitstop,
+coyote time, input buffers, interpolation). The one source of the kit is
+`games/.kit/`. `just kit` copies it into each game, because a folder must
+work alone, and `just check` fails when a copy is different. A game's songs
+and effects are data in its `sound.js`.
+[docs/sound-and-feel.md](docs/sound-and-feel.md) is the standard for how a
+game sounds and feels, with the target levels and the kit's API.
+
+`games/.make/` has the tools that drew the covers and recorded the video
+demo; they read `panel.js` from its place in this repo.
 
 There are four procedures to put games on the Pi. Each one makes the games
 on the Pi the same as `games/`, so a game that is not in `games/` is removed.
@@ -103,8 +119,9 @@ that shows the demo of the game that has the focus.
 its principles, colors, type, components, motion and sounds. Its files are
 in `rootfs/opt/arcade/selector/ui/` and the kiosk serves them at `/ui/`.
 
-Menu controls: the stick chooses, the main button plays, and the two buttons of the right column jump 5 games. After 3 minutes
-with no input the menu shows the title screen again.
+Menu controls: the stick chooses, the main button plays, and the two buttons
+of the right column jump 5 games. After 3 minutes with no input the menu
+shows the title screen again.
 
 ## Player order
 
@@ -130,7 +147,9 @@ To measure and save it one time:
 3. On this computer, run `just players gamepi.local` and commit
    `config/players.json`. Each new card then has the map.
 
-The **Gamepad Test** game shows what each player's gamepad sends.
+The **Gamepad Test** game shows what each player's panel sends, on a map of
+the panel. It also has a sound check: one effect of each loudness class, a
+reference song, and a tone for the left speaker and for the right speaker.
 
 `config/pads.json` puts the buttons in the correct positions. The `*` entry
 is for the cabinet's panels: `rename` moves the buttons that the panel's
@@ -153,11 +172,15 @@ Button names: `bottom` `right` `left` `top` `l1` `r1` `l2` `r2` `select`
 - **SSH:** `ssh pi@gamepi.local`. Keys only. User `pi` has no password and
   uses `sudo` without one.
 - **Kiosk settings:** on the menu, hold the two buttons above the stick and
-  pull the stick down for 3 seconds (or press F1 on a keyboard). It shows the address and the gamepads, and can
-  restart or shut down the Pi. Use **Shut down the Pi** before you remove
-  power.
+  pull the stick down for 3 seconds (or press F1 on a keyboard). It shows
+  the address, and the USB id and port of each panel, and can restart or
+  shut down the Pi. Use **Shut down the Pi** before you remove power.
 - **Leave the kiosk:** connect a keyboard and press Alt+F4. The desktop
-  shows.
+  shows, and the kiosk stays closed until the next start. Ctrl+Alt+T opens
+  a terminal above the kiosk. To start the kiosk again, run
+  `/opt/arcade/bin/arcade-kiosk &`.
+- **Wi-Fi:** the Pi joins the network in `config/site.env` at each start.
+  A card with no Wi-Fi network in its site settings keeps the radio off.
 - **Stop the kiosk at boot:** put a `#` before the line in
   `/home/pi/.config/labwc/autostart` and restart.
 - **Logs:** `journalctl -u arcade-server -u 'arcade-usb-sync@*'`
@@ -183,19 +206,11 @@ HDMI sound, or the partition resize at first boot.
 | `config/base-image.env` | The official OS image and its checksum. |
 | `config/players.json`, `config/pads.json` | Player order and gamepad button tables. |
 | `config/site.env` | Site settings and secrets. Not in git. |
-| `docs/` | The game standard and the design system. |
+| `docs/` | The game standard, the design system, and the sound and feel standard. |
 | `games/` | The games. |
+| `games/.kit/` | The one source of the shared game code, and its tests. |
+| `games/.make/` | Tools that drew the covers and recorded the video demo. |
 | `rootfs/` | Files that go on the Pi at the same path. |
 | `rootfs/opt/arcade/bin/` | `arcade-server`, `arcade_pads.py`, `arcade-kiosk`, `arcade-usb-sync`. |
-| `rootfs/opt/arcade/selector/` | The menu page (`js/`, `menu.css`), the design system (`ui/`) and `shim.js`. |
-| `scripts/` | Build, flash and VM scripts. |
-
-## Design choices
-
-| First idea | This repo | Reason |
-| --- | --- | --- |
-| Flash with Raspberry Pi Imager, then run a setup script on the Pi | A built image | The stock image has no Chromium, so a setup script needs the network at first boot. A built image starts in the menu with no network and can be tested in a VM. |
-| `games.json` file that lists the games | The server makes `/games.json` from the game folders | A USB update or a copy cannot leave the list and the folders different. |
-| Games arrive by `git pull` on a timer | USB drive, or a new card | There is no games repo yet, and the office network is not necessary. |
-| Games read gamepads from the browser | The server reads the gamepads and binds USB ports to players; `shim.js` supplies `navigator.getGamepads()` | The browser gives no stable order for two gamepads, and it cannot see USB ports. |
-| Exit chord only | Exit chord, plus kiosk settings with a clean shutdown | A power cut during a write can damage the card. |
+| `rootfs/opt/arcade/selector/` | The menu page (`js/`, `menu.css`), the design system (`ui/`), the panel map (`panel.js`) and `shim.js`. |
+| `scripts/` | Build, flash and VM scripts, the game checker, and the loudness meter. |

@@ -1,7 +1,7 @@
 # The kiosk design system
 
-This document tells how the kiosk menu looks, moves and sounds, and which
-files give those qualities to a page. The files are in
+This document tells how Vibe Arcade, the kiosk of the office arcade cabinet,
+looks, moves and sounds, and which files give those qualities to a page. The files are in
 `rootfs/opt/arcade/selector/ui/` and the kiosk serves them at `/ui/`.
 A game can use them too: `<link rel="stylesheet" href="/ui/arcade.css">`.
 
@@ -62,7 +62,7 @@ A 16:9 screen is always 96 x 54 rem. Give all sizes in rem.
 
 | Token | Font | Use |
 | --- | --- | --- |
-| `--font-display` | Press Start 2P | Names, chips, button names. Upper case. Short text only. |
+| `--font-display` | Press Start 2P | Names, chips, labels. Upper case. Short text only. |
 | `--font-body` | Chakra Petch | All other text. Weights 500 and 700. |
 
 Sizes: `--t-xs` 0.8, `--t-sm` 1, `--t-md` 1.3 (body text), `--t-lg` 1.7,
@@ -91,15 +91,15 @@ is the distance from the screen edge to content. Corners are small:
 | --- | --- |
 | `ui-page` | On `<body>`: the page colors and the body font. |
 | `ui-title` | A name in the display font with a hard shadow. |
-| `ui-logo` | The large chrome letters of the kiosk name. |
+| `ui-logo` | The large chrome letters of the kiosk name, VIBE ARCADE. |
 | `ui-label` | A short upper-case label in the display font. |
 | `ui-chip` | A fact in a small box. `is-lit` gives it the accent color. |
 | `ui-hint` | A panel map and one word for what it does. `is-big` for the Play prompt. |
 | `ui-hints` | A row of hints. |
 | `arcade-panel.is-pressing` | The map moves down and up: the button the player presses next. |
 | `ui-panel` | A box for content above the page. |
-| `ui-button` | One choice in a list. `is-focus` is the choice that A selects. `is-danger` for an action that stops the Pi. |
-| `ui-banner` | A short message. |
+| `ui-button` | One choice in a list. `is-focus` is the choice that the main button selects. `is-danger` for an action that stops the Pi. |
+| `ui-banner` | A short message. On the menu it is at the top; in a game it is at the bottom, because games put their title and scores at the top. |
 | `ui-blink` | Text that goes on and off. |
 | `ui-crt` | The lines and dark corners of a picture tube, above the page. |
 
@@ -250,6 +250,9 @@ play('move');
 
 Rules: one effect for one input, each shorter than half a second, and quiet.
 The sound of a game is more important than the sound of the menu.
+
+The games have their own sound engine and their own standard for levels,
+music and effects: `docs/sound-and-feel.md`.
 
 ## Fonts and licenses
 

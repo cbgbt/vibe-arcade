@@ -27,6 +27,10 @@ games/<id>/
 
 `<id>` is the folder name: lower-case letters, digits and `-`.
 
+A game can have more files. The sample games also have `game.js` (the
+game), `sound.js` (its songs and effects as data) and copies of the shared
+kit, `kit.js`, `kit-audio.js` and `kit-feel.js`. See "The kit".
+
 ## game.json
 
 ```json
@@ -138,9 +142,26 @@ In a page made of elements:
 - Only button 0 joins or starts a game. Buttons 8 and 9 are for the kiosk's
   exit chord, and the cabinet has no Start button.
 - The sample games use `Kit.control(ctx, x, y, { buttons, stick, player, text })`
-  from their `kit.js`, which draws the map and the word in one call.
+  from the kit, which draws the map and the word in one call.
 
 `docs/design-system.md` has all the rules of the panel map.
+
+## Sound and feel
+
+A game makes its own sound; the kiosk only makes a demo silent. So that all
+games are equally loud and feel alike, `docs/sound-and-feel.md` gives the
+target level of music and of each class of effect, the rules for the
+cabinet's small speakers, and the windows of hitstop, coyote time and input
+buffers. `just measure-audio` measures a game that uses the kit.
+
+## The kit
+
+A game does not have to use it, but the kit does the common work: the pixel
+screen, input, the join screen, the panel map with a word, the sound engine,
+and the feel tools. Its one source is `games/.kit/`. `just kit` copies it
+into each game that has kit files, and `just check` fails when a copy is
+different, when `index.html` does not load the files in order, or when a
+kit test fails. To start a new game, copy the folder of a sample game.
 
 ## What a game must not do
 
