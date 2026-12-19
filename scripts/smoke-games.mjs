@@ -1,15 +1,4 @@
-// smoke-games.mjs: open each game in Chromium and in Firefox, join by keyboard, and see that the round starts.
-//
-// Use: node scripts/smoke-games.mjs [--browser chromium|firefox] [GAME ...]   (or: just smoke)
-//
-// The script starts the kiosk's web server (rootfs/opt/arcade/bin/arcade-server)
-// on a free port, opens /games/<game>/ in each browser, presses J (the
-// main button of Player 1) to join, and waits for the round: the game's
-// `mode` must reach its round mode in time. It fails on a page error, an
-// error in the console, or a kit sound that turned itself off. Gamepad Test
-// has no round: its sound check must start the reference song. It needs
-// Playwright with Chromium and Firefox (scripts/browser.mjs), so it is not
-// part of `just check`.
+// Usage: node scripts/smoke-games.mjs [--browser chromium|firefox] [GAME ...]
 import { spawn } from 'node:child_process';
 import { mkdtempSync, existsSync, readdirSync } from 'node:fs';
 import { createServer } from 'node:net';
@@ -17,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CHROMIUM_ARGS, loadPlaywright } from './browser.mjs';
-import { checkMenu } from './smoke-menu.mjs';
+import { checkMenu, collectPageErrors } from './smoke-menu.mjs';
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..');
 const ROUND_MODES = { 'moon-volley': ['rally', 'point'], 'rooftop-dash': ['run'], 'paint-panic': ['play'] };
@@ -69,9 +58,7 @@ for (const name of browsers) {
   }
   for (const game of games) {
     const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
-    const errors = [];
-    page.on('pageerror', (error) => errors.push(`page error: ${error.message}`));
-    page.on('console', (message) => { if (message.type() === 'error') errors.push(`console: ${message.text()}`); });
+    const errors = collectPageErrors(page);
     await page.goto(`${base}/games/${game}/`);
     await page.waitForTimeout(800);
     let result;

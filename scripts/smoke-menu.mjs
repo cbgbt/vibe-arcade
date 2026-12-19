@@ -1,8 +1,15 @@
-// Exercise both input paths through the actual menu and focused game frame.
 import assert from 'node:assert/strict';
+
+export function collectPageErrors(page) {
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(`page error: ${error.message}`));
+  page.on('console', (message) => { if (message.type() === 'error') errors.push(`console: ${message.text()}`); });
+  return errors;
+}
 
 export async function checkMenu(browser, base) {
   const page = await browser.newPage();
+  const errors = collectPageErrors(page);
   page.setDefaultTimeout(6000);
   try {
     // Use the browser gamepad path even on a host with USB pads attached.
@@ -13,21 +20,37 @@ export async function checkMenu(browser, base) {
       }
       navigator.getGamepads = () => [parent.testPad, null, null, null];
     });
-    await page.goto(base);
+    const [games] = await Promise.all([
+      page.waitForResponse('**/games.json').then((response) => response.json()), page.goto(base),
+    ]);
+    const position = async () => Number.parseInt(await page.locator('#count').innerText(), 10);
+    async function selectGame(id, left, right) {
+      const index = games.findIndex((game) => game.id === id);
+      assert.notEqual(index, -1, `missing menu game: ${id}`);
+      const steps = index + 1 - await position();
+      for (let i = 0; i < Math.abs(steps); i++) await page.keyboard.press(steps < 0 ? left : right);
+      return games[index];
+    }
+    async function launch(game, key) {
+      await page.keyboard.press(key);
+      await page.frameLocator('#stage iframe').locator('canvas').waitFor();
+      await page.waitForFunction(() => document.activeElement === document.querySelector('#stage iframe'));
+      const frame = page.frame({ url: new URL(game.path, base).href });
+      assert.ok(frame, `expected ${game.id} in the game frame`);
+      return frame;
+    }
     await page.waitForSelector('.info-title', { state: 'attached' });
     assert.equal(await page.evaluate(() => ArcadeKeys.player), 0, 'an idle keyboard or pad does not change cabinet hints');
     await page.keyboard.press('KeyJ');
     const playKey = page.locator('#hint-play kbd:visible');
     assert.equal(await playKey.innerText(), 'J');
+    const start = await position();
     await page.keyboard.press('KeyD');
-    assert.match(await page.locator('#count').innerText(), /^02/);
+    assert.equal(await position(), start + 1);
     await page.keyboard.press('KeyA');
-    assert.match(await page.locator('#count').innerText(), /^01/);
-    await page.keyboard.press('KeyJ');
-    const game = page.frameLocator('#stage iframe');
-    await game.locator('canvas').waitFor();
-    await page.waitForFunction(() => document.activeElement === document.querySelector('#stage iframe'));
-    const frame = page.frames().find((f) => f.url().includes('/games/moon-volley/'));
+    assert.equal(await position(), start);
+    const moon = await selectGame('moon-volley', 'KeyA', 'KeyD');
+    const frame = await launch(moon, 'KeyJ');
     assert.equal(await frame.evaluate(() => ArcadeKeys.player), 1, 'the game inherits the menu hints');
     await page.keyboard.press('Enter');
     await frame.waitForFunction(() => lobby.joined[1] && !lobby.joined[0]);
@@ -43,15 +66,16 @@ export async function checkMenu(browser, base) {
     await setButton(9, false);
     await page.locator('#hint-play svg').waitFor();
     assert.equal(await playKey.count(), 0, 'cabinet hints return with the cabinet exit chord');
-    await page.keyboard.press('ArrowRight');
+    const padTest = await selectGame('pad-test', 'ArrowLeft', 'ArrowRight');
     assert.match(await playKey.innerText(), /Num 1.*Enter/i);
-    await page.keyboard.press('Numpad1');
-    await game.locator('canvas').waitFor();
-    await page.waitForFunction(() => document.activeElement === document.querySelector('#stage iframe'));
+    await launch(padTest, 'Numpad1');
     await page.keyboard.press('Escape');
     await page.locator('body.mode-menu').waitFor();
     assert.match(await playKey.innerText(), /Num 1/i, 'returning by Escape keeps the keyboard view');
+  } catch (error) {
+    errors.push(error.message);
   } finally {
     await page.close();
   }
+  if (errors.length) throw new Error(errors.join('\n  '));
 }
