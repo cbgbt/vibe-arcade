@@ -10,7 +10,7 @@
 // (the steps of a 32-sample wave make images near 32 times the note: 2 to 5
 // kHz for a bass note).
 //
-// The songs (docs/sound-and-feel.md tells the format, the level classes and
+// The songs (docs/sound.md tells the format, the level classes and
 // the targets; scripts/measure-audio.mjs measures them):
 //
 // - main: the party track, B-flat major, 120 beats a minute (one beat is half

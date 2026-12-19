@@ -3,7 +3,7 @@
 // Hitstop (the world stops for some steps after a hit), screen shake with
 // decay, a flash, squash and stretch, coyote time and jump buffering, a
 // general input buffer, easing functions, and the interpolation of positions
-// between two fixed steps. docs/sound-and-feel.md ("Feel") gives the numbers
+// between two fixed steps. docs/feel.md ("The standard") gives the numbers
 // to use and the reasons.
 //
 // All tools count in seconds and change only in update(dt), which the game
@@ -12,7 +12,7 @@
 (() => {
   const Kit = (globalThis.Kit = globalThis.Kit || {});
 
-  /** The standard windows and limits of feel (docs/sound-and-feel.md has the same numbers). */
+  /** The standard windows and limits of feel (docs/feel.md has the same numbers). */
   const FEEL = Object.freeze({
     hitstop: Object.freeze({ light: 3 / 60, medium: 5 / 60, heavy: 8 / 60, max: 12 / 60 }),
     coyote: 0.1,                // s: a jump still works this long after the feet leave the ground.

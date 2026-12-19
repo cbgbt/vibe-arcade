@@ -5,7 +5,7 @@
 //
 // Levels: each effect has its own trim, so that every effect of the menu has
 // the loudness of the `ui` level class of the games' sound standard
-// (docs/sound-and-feel.md): going from the menu into a game is not a jump in
+// (docs/sound.md): going from the menu into a game is not a jump in
 // loudness. scripts/measure-audio.mjs renders each effect with schedule()
 // and fails one that is off its target. The menu has no mixer and no limiter:
 // it plays one short effect at a time, and each one stays below -2 dBFS.

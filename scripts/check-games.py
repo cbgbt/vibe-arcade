@@ -5,7 +5,8 @@ FOLDER defaults to games/. The script prints one line for each defect and
 exits with status 1 when it finds one. A game that uses the shared kit (its
 folder has a kit*.js file) must have the same kit files as FOLDER/.kit/, and
 its index.html must load them in the kit order, then sound.js if the game has
-one, then game.js (docs/sound-and-feel.md). scripts/sync-kit.sh makes the copies.
+one, then game.js (docs/sound.md, "The sound part of the kit").
+scripts/sync-kit.sh makes the copies.
 """
 import json
 import re

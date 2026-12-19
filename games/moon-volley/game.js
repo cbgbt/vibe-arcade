@@ -3,7 +3,7 @@
 // the first side with 5 points wins. With one player, a robot plays the other
 // side. As a demo, two robots play each other.
 //
-// Feel (docs/sound-and-feel.md): a hit stops the world for a time that grows
+// Feel (docs/feel.md): a hit stops the world for a time that grows
 // with the speed of the hit, the ball squashes along its flight, the players
 // squash and stretch on jumps and landings, jumps use the kit's coyote time
 // and jump buffer, and all bodies are drawn between steps. The music follows
