@@ -53,7 +53,7 @@ A game folder has its own `sound.js`: its songs and effects, as data. Its
 ```html
 <script src="kit-audio.js"></script>
 <script src="kit-feel.js"></script>
-<script src="kit-keys.js"></script>
+<script src="arcade-keys.js"></script>
 <script src="kit.js"></script>
 <script src="sound.js"></script>
 <script src="game.js"></script>

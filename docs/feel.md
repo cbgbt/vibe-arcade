@@ -32,7 +32,7 @@ a game's `sound.js`, and the order in which a page loads the files.
 | File | Content |
 | --- | --- |
 | `kit-feel.js` | `Kit.feel`: hitstop, shake, flash, squash and stretch, coyote time, buffers, easing, interpolation. |
-| `kit-keys.js` | Keyboard bindings and hints shared by the sample games and menu. |
+| `arcade-keys.js` | Keyboard bindings and hints shared by the sample games and menu. |
 | `kit.js` | `Kit`: the screen, the pixel font, input, the lobby, the panel map, the effects set, the loop. |
 | `tests/` | Tests that `just check` runs in Node. They are not copied. |
 

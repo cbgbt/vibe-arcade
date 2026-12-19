@@ -4,7 +4,7 @@
 // pixels, a pixel font, the players' input (gamepads, and a keyboard for a
 // test on a computer), the join lobby, the map of the control panel beside a
 // word (Kit.control), small effects, and the fixed-step frame loop.
-// kit-audio.js, kit-feel.js and kit-keys.js load before
+// kit-audio.js, kit-feel.js and arcade-keys.js load before
 // this file. The source of the kit is games/.kit/; scripts/sync-kit.sh
 // copies it into each game folder, because a game folder must work alone
 // (docs/game-standard.md). Change the kit in games/.kit/ only.

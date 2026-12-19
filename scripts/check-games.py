@@ -26,8 +26,9 @@ ID = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 REMOTE = re.compile(r"""(?:src|href)\s*=\s*["'](?:https?:)?//""", re.IGNORECASE)
 LIMITS = {"title": 24, "description": 60}
 KNOWN = {"title", "players", "description", "genre", "year", "author", "accent", "cover", "demo", "requires"}
-# The kit files in the order a page loads them: kit.js uses the other kit files.
-KIT_ORDER = ("kit-audio.js", "kit-feel.js", "kit-keys.js", "kit.js")
+# Version 1 cards reject updates unless these are the only kit*.js files.
+# Additional shared scripts must use other names.
+KIT_ORDER = ("kit-audio.js", "kit-feel.js", "kit.js")
 SCRIPT = re.compile(r"""<script[^>]*\bsrc\s*=\s*["']([^"']+)["']""", re.IGNORECASE)
 
 
@@ -127,7 +128,10 @@ def check_kit(folder, html):
     names = sorted(p.name for p in source.glob("kit*.js"))
     if sorted(KIT_ORDER) != names:
         return [f"{source} must have exactly {', '.join(KIT_ORDER)}"]
-    for name in names:
+    order = list(KIT_ORDER)
+    if (source / "arcade-keys.js").is_file():
+        order.insert(order.index("kit.js"), "arcade-keys.js")
+    for name in order:
         copy = folder / name
         if not copy.is_file():
             defects.append(f"{name} is missing; run scripts/sync-kit.sh")
@@ -135,7 +139,7 @@ def check_kit(folder, html):
             defects.append(f"{name} is not the same as games/.kit/{name}; change the kit in games/.kit/, then run scripts/sync-kit.sh")
     for extra in sorted(p.name for p in folder.glob("kit*.js") if p.name not in names):
         defects.append(f"{extra} is not a kit file; run scripts/sync-kit.sh")
-    expected = [*KIT_ORDER, *(["sound.js"] if (folder / "sound.js").is_file() else []), "game.js"]
+    expected = [*order, *(["sound.js"] if (folder / "sound.js").is_file() else []), "game.js"]
     scripts = [src for src in SCRIPT.findall(html) if src in expected]
     if scripts != expected:
         defects.append(f"index.html must load {', '.join(expected)} in this order")

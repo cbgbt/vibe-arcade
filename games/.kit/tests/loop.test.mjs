@@ -11,7 +11,7 @@ function fakePage() {
   const listeners = {};
   let callback = null;
   const pads = [null, null, null, null];
-  const sandbox = load(['kit-audio.js', 'kit-feel.js', 'kit-keys.js', 'kit.js'], {
+  const sandbox = load(['kit-audio.js', 'kit-feel.js', 'arcade-keys.js', 'kit.js'], {
     navigator: { getGamepads: () => pads },
     addEventListener: (type, handler) => { listeners[type] = handler; },
     requestAnimationFrame: (next) => { callback = next; },
@@ -227,12 +227,12 @@ test('only new mapped input switches hints; both players keep their cabinet cont
 
 test('a held gamepad does not take back keyboard hints when a game opens', () => {
   const menuDocument = { documentElement: { dataset: {} } };
-  const { ArcadeKeys: menu } = load(['kit-keys.js'], { document: menuDocument });
+  const { ArcadeKeys: menu } = load(['arcade-keys.js'], { document: menuDocument });
   menuDocument.defaultView = { ArcadeKeys: menu };
   const pad = { buttons: [{ pressed: true }], axes: [0, 0] };
   menu.observePads([pad]);
   menu.useKeyboard(1);
-  const { ArcadeKeys: game } = load(['kit-keys.js'], { frameElement: { ownerDocument: menuDocument } });
+  const { ArcadeKeys: game } = load(['arcade-keys.js'], { frameElement: { ownerDocument: menuDocument } });
   game.observePads([pad]);
   assert.equal(game.player, 1);
   game.useKeyboard(2);
