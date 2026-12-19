@@ -323,7 +323,7 @@
           break;
         }
         case 'shield': tsx = 1.04; tsy = 0.9; break;
-        case 'slide': kind = 'down'; tsx = 1.4; tsy = 0.52; lean = 5 * f.slideDir; ease = 0.55; break;
+        case 'wavedash': kind = 'down'; tsx = 1.4; tsy = 0.52; lean = 5 * (Math.sign(f.vx) || f.face); ease = 0.55; break;
         case 'roll': rot = (f.t / 30) * Math.PI * 2 * f.rollDir; kind = 'up'; tsx = 0.9; tsy = 0.9; break;
         case 'spotdodge': tsx = 0.85; tsy = 1; break;
         case 'airdodge': rot = (f.t / 26) * Math.PI * 2 * f.face; kind = 'up'; break;
@@ -349,7 +349,7 @@
       a.turn += (f.face - a.turn) * 0.4;
       if (Math.abs(f.face - a.turn) < 0.05) a.turn = f.face;
       a.kind = kind;
-      if (f.state === 'slide' || ghost) { a.trail.unshift({ x: f.x, y: f.y, sx: a.sx, sy: a.sy, lean: a.lean, turn: a.turn, kind }); if (a.trail.length > 5) a.trail.pop(); }
+      if (f.state === 'wavedash' || ghost) { a.trail.unshift({ x: f.x, y: f.y, sx: a.sx, sy: a.sy, lean: a.lean, turn: a.turn, kind }); if (a.trail.length > 5) a.trail.pop(); }
       else if (a.trail.length) a.trail.pop();
       a.drop = drop;
     });
@@ -633,8 +633,7 @@
     const hitlag = f.state === 'hitstun' && f.flash > 0;
     let x = Kit.feel.drawX(f, alpha) + (hitlag ? (f.flash % 2 ? -1 : 1) : 0);
     const y = Kit.feel.drawY(f, alpha);
-    const slideFlicker = f.state === 'slide' && f.dodgeInv && f.t % 4 < 2;
-    const whiteMode = (f.flash > 0 && f.flash % 4 !== 0) || slideFlicker;
+    const whiteMode = f.flash > 0 && f.flash % 4 !== 0;
     const blink = (f.invuln > 0 && f.respawning === false && f.invuln % 6 < 3 && f.state !== 'ledge') || (f.respawning && f.invuln % 10 < 3);
     const color = Kit.playerColor(f.index + 1);
 
@@ -658,7 +657,7 @@
       ctx.restore();
     });
     ctx.save();
-    if (f.dodgeInv) ctx.globalAlpha = f.state === 'slide' ? 0.8 : 0.45;
+    if (f.dodgeInv) ctx.globalAlpha = 0.45;
     else if (blink) ctx.globalAlpha = 0.55;
     const bob = a.run > 0 ? -Math.abs(Math.sin(a.run * Math.PI)) * 1.2 : 0;
     ctx.translate(snap(x + a.lean * 0.2 + a.dx), snap(y + bob + a.dy));

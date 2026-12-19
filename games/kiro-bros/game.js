@@ -112,7 +112,7 @@ function handle(ev) {
     }
     case 'respawn': Kit.sound.play('respawn', at); f.lastX = f.x; f.lastY = f.y; KB.vfx.ring(ev.x, ev.y, color, 18, 26); KB.vfx.puff(ev.x, ev.y, 0, 6, color); break;
     case 'ledge': Kit.sound.play('ledge', at); f.lastX = f.x; f.lastY = f.y; break;
-    case 'slide': Kit.sound.play('roll', { ...at, pitch: 5 }); KB.vfx.puff(ev.x - ev.dir * 3, ev.y, -ev.dir, 5); KB.vfx.ring(ev.x, ev.y - 1, '#ffffff', 10, 10, 0.25); f.sq.hit(0.2); break;
+    case 'wavedash': Kit.sound.play('roll', { ...at, pitch: 5 }); KB.vfx.puff(ev.x - ev.dir * 3, ev.y, -ev.dir, 2 + Math.round(ev.speed * 2)); KB.vfx.ring(ev.x, ev.y - 1, '#ffffff', 10, 10, 0.25); f.sq.hit(0.2); break;
     case 'roll': Kit.sound.play('roll', at); KB.vfx.puff(ev.x, ev.y, -f.face, 3); break;
     case 'fastfall': KB.vfx.streak(ev.x, ev.y); break;
     case 'tech': Kit.sound.play('ledge', at); break;
@@ -171,7 +171,7 @@ function updateFight(pads) {
   world.fighters.forEach((f) => {
     if (world.freeze > 0) return;
     if (f.state === 'hitstun' && Math.hypot(f.vx, f.vy) > 1.5 && f.t % 2 === 0) KB.vfx.dot(f.x, f.y - 9, '#ffffff', 3);
-    if (f.state === 'slide' && f.t % 2 === 0) KB.vfx.puff(f.x - f.slideDir * 4, f.y, -f.slideDir, 2);
+    if (f.state === 'wavedash' && f.t % 2 === 0 && Math.abs(f.vx) > 0.3) KB.vfx.puff(f.x - Math.sign(f.vx) * 4, f.y, -Math.sign(f.vx), 2);
     const dashing = f.state === 'attack' && f.moveName === 'dash';
     if (f.grounded && ((f.state === 'idle' && Math.abs(f.vx) > 1 && f.t % 5 === 0) || (dashing && f.mt % 3 === 0))) KB.vfx.puff(f.x - Math.sign(f.vx) * 4, f.y, -Math.sign(f.vx), 1);
   });
