@@ -64,6 +64,10 @@ for (const name of browsers) {
     const errors = [];
     page.on('pageerror', (error) => errors.push(`page error: ${error.message}`));
     page.on('console', (message) => { if (message.type() === 'error') errors.push(`console: ${message.text()}`); });
+    const cached = [];   // Scripts that a browser may keep and serve stale after an edit (a stale render.js with a new game.js froze Kiro Bros).
+    page.on('response', (res) => {
+      if (res.url().endsWith('.js') && !/no-store/.test(res.headers()['cache-control'] || '')) cached.push(res.url());
+    });
     await page.goto(`${base}/games/${game}/`);
     await page.waitForTimeout(800);
     let result;
@@ -89,6 +93,7 @@ for (const name of browsers) {
       result = `sound check song: ${playing}`;
       if (playing !== 'check') errors.push(result);
     }
+    if (cached.length) errors.push(`scripts served without Cache-Control: no-store: ${cached.join(', ')}`);
     const off = await page.evaluate(() => Kit.sound.off).catch(() => null);
     if (off) errors.push('the kit turned the sound off after an error');
     console.log(`${name.padEnd(8)} ${game.padEnd(14)} ${errors.length ? 'FAIL' : 'ok  '} ${result}${errors.length ? `\n  ${errors.join('\n  ')}` : ''}`);
