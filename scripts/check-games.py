@@ -25,8 +25,8 @@ ID = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 REMOTE = re.compile(r"""(?:src|href)\s*=\s*["'](?:https?:)?//""", re.IGNORECASE)
 LIMITS = {"title": 24, "description": 60}
 KNOWN = {"title", "players", "description", "genre", "year", "author", "accent", "cover", "demo", "requires"}
-# The kit files in the order a page loads them: kit.js needs the other two.
-KIT_ORDER = ("kit-audio.js", "kit-feel.js", "kit.js")
+# The kit files in the order a page loads them: kit.js uses the other kit files.
+KIT_ORDER = ("kit-audio.js", "kit-feel.js", "kit-keys.js", "kit.js")
 SCRIPT = re.compile(r"""<script[^>]*\bsrc\s*=\s*["']([^"']+)["']""", re.IGNORECASE)
 
 

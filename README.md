@@ -52,6 +52,19 @@ need Playwright with Chromium; each tool says what to set when it is absent.
 Before the first `just flash`, copy `config/site.env.example` to
 `config/site.env` and fill it in.
 
+### Play on a keyboard
+
+Run `just dev`, open <http://localhost:8080/> and press **J** to wake the menu. Use **A / D**
+to choose a game, **J** to open it, and **Esc** to return to the menu.
+
+| Player | Move | Top row of buttons | Bottom row of buttons | Join / main action |
+| --- | --- | --- | --- | --- |
+| P1 (left) | W A S D | U I O | J K L | J |
+| P2 (right) | Arrow keys | Numpad 4 5 6 | Numpad 1 2 3 | Numpad 1 or Enter |
+
+Both players can share a keyboard. A mapped key shows keyboard hints; moving
+a stick or pressing a gamepad button brings back the cabinet diagrams.
+
 ## Add or change games
 
 A game is a folder in `games/`. [docs/game-standard.md](docs/game-standard.md)

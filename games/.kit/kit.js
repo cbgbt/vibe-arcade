@@ -4,7 +4,7 @@
 // pixels, a pixel font, the players' input (gamepads, and a keyboard for a
 // test on a computer), the join lobby, the map of the control panel beside a
 // word (Kit.control), small effects, and the fixed-step frame loop.
-// kit-audio.js (Kit.sound, Kit.music) and kit-feel.js (Kit.feel) load before
+// kit-audio.js, kit-feel.js and kit-keys.js load before
 // this file. The source of the kit is games/.kit/; scripts/sync-kit.sh
 // copies it into each game folder, because a game folder must work alone
 // (docs/game-standard.md). Change the kit in games/.kit/ only.
@@ -57,6 +57,10 @@
 
   // Each glyph is 5 x 7 pixels: seven rows, '#' is a lit pixel.
   const GLYPHS = {
+    '↑': '..#.. .###. #.#.# ..#.. ..#.. ..#.. ..#..',
+    '↓': '..#.. ..#.. ..#.. ..#.. #.#.# .###. ..#..',
+    '←': '..... ..#.. .#... ##### .#... ..#.. .....',
+    '→': '..... ..#.. ...#. ##### ...#. ..#.. .....',
     A: '.###. #...# #...# ##### #...# #...# #...#',
     B: '####. #...# #...# ####. #...# #...# ####.',
     C: '.###. #...# #.... #.... #.... #...# .###.',
@@ -217,7 +221,17 @@
     // A dark plate keeps the map readable on any background.
     ctx.fillStyle = 'rgb(0 0 0 / 55%)';
     ctx.fillRect(left - scale, top - scale, (MAP_WIDTH + 2) * scale, (MAP_HEIGHT + 2) * scale);
-    if (panel) panel.draw(ctx, left, top, { buttons, stick, player, scale });
+    // An all-player action can still have a key when only P1 binds it (the sound check).
+    const keys = ArcadeKeys.player && !attract
+      ? ArcadeKeys.hint(player || ArcadeKeys.player, buttons, stick) ?? (!player && ArcadeKeys.hint(1, buttons, stick))
+      : null;
+    if (keys) {
+      const label = keys.join('');
+      // Keep the keycap inside the same space as the cabinet diagram.
+      const size = Math.max(1, Math.min(scale, Math.floor(MAP_WIDTH * scale / Math.max(1, textWidth(label)))));
+      text(ctx, label, left + MAP_WIDTH * scale / 2, top + (MAP_HEIGHT * scale - GLYPH_HEIGHT * size) / 2,
+        { color: playerColor(player), scale: size, align: 'center' });
+    } else if (panel) panel.draw(ctx, left, top, { buttons, stick, player, scale });
     if (word) {
       const wordTop = top + Math.floor(((MAP_HEIGHT - GLYPH_HEIGHT) * scale) / 2);
       text(ctx, word, left + (MAP_WIDTH + MAP_GAP) * scale, wordTop, { color, scale, shadow: '#000' });
@@ -238,14 +252,6 @@
   // ------------------------------------------------------------- input
 
   const BUTTON_COUNT = 18;      // Indexes of the "standard" gamepad mapping: 0 to 17.
-  // The keyboard is for a test on a computer. Player 1: the arrows, Space
-  // for button 0, and the digit keys for the button of the same index.
-  // Player 2: W, A, S, D and F for button 0, G for button 1.
-  const KEYBOARD = [
-    { ArrowUp: 12, ArrowDown: 13, ArrowLeft: 14, ArrowRight: 15, Space: 0,
-      Digit0: 0, Digit1: 1, Digit2: 2, Digit3: 3, Digit4: 4, Digit5: 5, Digit8: 8, Digit9: 9 },
-    { KeyW: 12, KeyS: 13, KeyA: 14, KeyD: 15, KeyF: 0, KeyG: 1 },
-  ];
   const keysDown = new Set();
 
   /**
@@ -266,15 +272,17 @@
   const wasDown = inputs.map(() => new Array(BUTTON_COUNT).fill(false));
 
   addEventListener('keydown', (event) => {
-    if (event.code.startsWith('Arrow') || event.code === 'Space') event.preventDefault();
+    const key = ArcadeKeys.binding(event.code);
+    if (!key || attract || event.altKey || event.ctrlKey || event.metaKey) return;
+    event.preventDefault();
     Kit.sound.unlock();
     if (event.repeat || keysDown.has(event.code)) return;
+    ArcadeKeys.useKeyboard(key.player);
     keysDown.add(event.code);
-    KEYBOARD.forEach((keys, player) => {
-      if (keys[event.code] !== undefined) wentDown[player][keys[event.code]] = true;
-    });
+    wentDown[key.player - 1][key.button] = true;
   });
   addEventListener('keyup', (event) => keysDown.delete(event.code));
+  addEventListener('blur', () => keysDown.clear());
 
   /** Return true when button `index` of `pad` is down. */
   function padButton(pad, index) {
@@ -283,9 +291,10 @@
 
   /** Return true when player `player` holds button `index` on the keyboard. */
   function keyButton(player, index) {
-    const keys = KEYBOARD[player];
-    if (!keys) return false;
-    for (const code in keys) if (keys[code] === index && keysDown.has(code)) return true;
+    for (const code of keysDown) {
+      const key = ArcadeKeys.binding(code);
+      if (key.player === player + 1 && key.button === index) return true;
+    }
     return false;
   }
 
@@ -296,6 +305,7 @@
    */
   function sample() {
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+    if (!attract) ArcadeKeys.observePads(pads, STICK_DEADZONE);
     let any = false;
     for (let player = 0; player < MAX_PLAYERS; player++) {
       const pad = pads[player] || null;

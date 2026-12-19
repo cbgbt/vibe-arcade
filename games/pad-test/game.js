@@ -82,16 +82,36 @@ function update(dt) {
   if (rightIn > 0 && (rightIn -= dt) <= 0) Kit.sound.play('speaker', { pan: 1 });
 }
 
+/** Light the physical keys held by this player, in their keyboard positions. */
+function drawKeys(x, y, player, held, color) {
+  const rows = [[null, 12], [14, 13, 15], [2, 3, 4], [0, 1, 5]];
+  rows.forEach((row, r) => row.forEach((button, col) => {
+    if (button === null) return;
+    const left = x + (r < 2 ? 15 : 85) + col * 17;
+    const top = y + 15 + (r % 2) * 16;
+    const [key] = ArcadeKeys.hint(player, [button]);
+    ctx.fillStyle = held[button] ? color : '#303854';
+    ctx.fillRect(left, top, 15, 14);
+    Kit.text(ctx, key.replace('Num', ''), left + 7, top + 4, { align: 'center', color: held[button] ? '#12152a' : '#fff' });
+  }));
+}
+
 /** Draw the box of one player. `player` is 1 for Player 1. */
 function drawBox(pad, held, player) {
   const x = BOX_X[(player - 1) % 2];
   const y = BOX_Y[Math.floor((player - 1) / 2)];
   const color = Kit.playerColor(player);
-  ctx.fillStyle = pad ? color : '#2a2f4a';
+  const keyboard = ArcadeKeys.player && player <= 2;
+  ctx.fillStyle = pad || keyboard ? color : '#2a2f4a';
   ctx.fillRect(x, y, BOX_WIDTH, BOX_HEIGHT);
   ctx.fillStyle = '#12152a';
   ctx.fillRect(x + 1, y + 1, BOX_WIDTH - 2, BOX_HEIGHT - 2);
-  Kit.text(ctx, `PLAYER ${player}`, x + 6, y + 5, { color: pad ? color : QUIET });
+  Kit.text(ctx, `PLAYER ${player}`, x + 6, y + 5, { color: pad || keyboard ? color : QUIET });
+  if (keyboard) {
+    Kit.text(ctx, player === 2 ? 'ARROWS + NUMPAD' : 'KEYBOARD', x + BOX_WIDTH - 6, y + 5, { color: '#9aa0bd', align: 'right' });
+    drawKeys(x, y, player, held, color);
+    return;
+  }
   if (!pad) {
     Kit.text(ctx, 'NOT CONNECTED', x + BOX_WIDTH / 2, y + 27, { color: QUIET, align: 'center' });
     return;

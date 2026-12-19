@@ -7,7 +7,7 @@ import { load } from './load.mjs';
 function kitWithCanvas() {
   const rects = [];
   const ctx = { fillStyle: '', fillRect: (x, y, w, h) => rects.push([ctx.fillStyle, x, y, w, h]), save() {}, restore() {}, setTransform() {}, globalAlpha: 1 };
-  const { Kit } = load(['kit-audio.js', 'kit-feel.js', 'kit.js'], {
+  const { Kit } = load(['kit-audio.js', 'kit-feel.js', 'kit-keys.js', 'kit.js'], {
     navigator: {}, addEventListener() {}, performance: { now: () => 0 }, requestAnimationFrame() {},
   });
   return { Kit, ctx, rects };

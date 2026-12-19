@@ -244,7 +244,10 @@ startInput({
 });
 
 addEventListener('message', (event) => {
-  if (event.origin === location.origin && event.data === 'arcade-exit' && mode === 'game') closeGame();
+  if (event.origin === location.origin && event.data === 'arcade-exit' && mode === 'game') {
+    ArcadeKeys.useKeyboard(ArcadeKeys.player || 1);
+    closeGame();
+  }
 });
 
 loadGames();

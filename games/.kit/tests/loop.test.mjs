@@ -11,7 +11,7 @@ function fakePage() {
   const listeners = {};
   let callback = null;
   const pads = [null, null, null, null];
-  const sandbox = load(['kit-audio.js', 'kit-feel.js', 'kit.js'], {
+  const sandbox = load(['kit-audio.js', 'kit-feel.js', 'kit-keys.js', 'kit.js'], {
     navigator: { getGamepads: () => pads },
     addEventListener: (type, handler) => { listeners[type] = handler; },
     requestAnimationFrame: (next) => { callback = next; },
@@ -23,6 +23,7 @@ function fakePage() {
     (alpha) => alphas.push(alpha));
   return {
     Kit: sandbox.Kit,
+    keys: sandbox.ArcadeKeys,
     pads,
     steps,
     alphas,
@@ -124,4 +125,60 @@ test('the digit keys are the buttons of Player 1', () => {
   page.frame(1000 + 1000 / 60);
   assert.equal(page.Kit.inputs[0].pressed[4], true);
   assert.equal(page.Kit.inputs[0].buttons[4], true);
+});
+
+test('both keyboard layouts drive the matching panel positions independently', () => {
+  const page = fakePage();
+  let time = 1000;
+  page.frame(time);
+  const frame = () => page.frame(time += 1000 / 60);
+  const [p1, p2] = page.Kit.inputs;
+  for (const [left, right, index] of [
+    ['KeyW', 'ArrowUp', 12], ['KeyA', 'ArrowLeft', 14], ['KeyS', 'ArrowDown', 13], ['KeyD', 'ArrowRight', 15],
+    ['KeyU', 'Numpad4', 2], ['KeyI', 'Numpad5', 3], ['KeyO', 'Numpad6', 4],
+    ['KeyJ', 'Numpad1', 0], ['KeyK', 'Numpad2', 1], ['KeyL', 'Numpad3', 5], ['KeyJ', 'Enter', 0],
+  ]) {
+    page.key('keydown', left);
+    frame();
+    assert.ok(p1.pressed[index] && !p2.buttons[index], left);
+    page.key('keydown', right);
+    frame();
+    assert.ok(p1.buttons[index] && !p1.pressed[index] && p2.pressed[index], right);
+    page.key('keyup', left);
+    frame();
+    assert.ok(p2.buttons[index] && !p1.buttons[index], left);
+    page.key('keyup', right);
+    frame();
+    assert.ok(!p1.buttons[index] && !p2.buttons[index]);
+  }
+});
+
+test('only new mapped input switches hints; both players keep their cabinet controls', () => {
+  const page = fakePage();
+  const { keys } = page;
+  const pad = { buttons: Array.from({ length: 17 }, () => ({ pressed: false })), axes: [0, 0] };
+  page.pads[1] = pad;
+  let time = 1000;
+  const frame = () => page.frame(time += 1000 / 60);
+  frame();
+  assert.equal(keys.player, 0);
+  page.key('keydown', 'Tab');
+  assert.equal(keys.player, 0);
+  page.key('keydown', 'KeyA');
+  frame();
+  assert.equal(keys.player, 1);
+  assert.equal(page.Kit.inputs[0].x, -1);
+  pad.axes[0] = 1;
+  frame();
+  assert.equal(keys.player, 0);
+  assert.equal(page.Kit.inputs[1].x, 1);
+  page.key('keydown', 'Enter');
+  frame();
+  assert.equal(keys.player, 2, 'a held stick does not take back the hints');
+  assert.ok(page.Kit.inputs[1].main && !page.Kit.inputs[0].main);
+  pad.buttons[2].pressed = true;
+  frame();
+  assert.equal(keys.player, 0);
+  assert.ok(page.Kit.inputs[1].pressed[2] && !page.Kit.inputs[0].buttons[2]);
+  assert.equal(page.Kit.inputs[0].x, -1, 'P1 keyboard stays active alongside the P2 pad');
 });

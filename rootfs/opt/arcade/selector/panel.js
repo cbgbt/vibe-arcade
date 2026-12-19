@@ -125,7 +125,18 @@
     render() {
       const buttons = (this.getAttribute('buttons') || '').split(/[\s,]+/).filter(Boolean).map(Number);
       const player = Number(this.getAttribute('player')) || undefined;
-      this.innerHTML = svg({ buttons, stick: this.getAttribute('stick'), player });
+      const stick = this.getAttribute('stick');
+      this.innerHTML = svg({ buttons, stick, player });
+      if (!this.hasAttribute('keys') || !globalThis.ArcadeKeys) return;
+      for (const number of [1, 2]) {
+        const keycap = document.createElement('kbd');
+        keycap.dataset.player = number;
+        const names = ArcadeKeys.hint(number, buttons, stick);
+        if (!names) continue;
+        keycap.textContent = names.join(stick === 'all' ? '' : ' / ').replaceAll('Num', 'Num ');
+        if (number === 2 && buttons.length === 1 && buttons[0] === 0) keycap.append(' / Enter');
+        this.append(keycap);
+      }
     }
   }
   customElements.define('arcade-panel', ArcadePanel);

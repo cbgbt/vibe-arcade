@@ -29,7 +29,7 @@ games/<id>/
 
 A game can have more files. The sample games also have `game.js` (the
 game), `sound.js` (its songs and effects as data) and copies of the shared
-kit, `kit.js`, `kit-audio.js` and `kit-feel.js`. See "The kit".
+kit: `kit.js`, `kit-keys.js`, `kit-audio.js` and `kit-feel.js`. See "The kit".
 
 ## game.json
 
@@ -179,7 +179,8 @@ In a page made of elements:
 - Only button 0 joins or starts a game. Buttons 8 and 9 are for the kiosk's
   exit chord, and the cabinet has no Start button.
 - The sample games use `Kit.control(ctx, x, y, { buttons, stick, player, text })`
-  from the kit, which draws the map and the word in one call.
+  from the kit, which draws the map and the word in one call. When someone
+  plays on a keyboard, the sample games show the matching keys instead.
 
 `docs/design-system.md` has all the rules of the panel map.
 

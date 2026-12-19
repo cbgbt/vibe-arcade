@@ -22,6 +22,7 @@ card-games device:
 
 # Examine each game in games/ against docs/game-standard.md, and test the game kit.
 check:
+    cmp games/.kit/kit-keys.js rootfs/opt/arcade/selector/kit-keys.js
     scripts/check-games.py
     for f in games/.kit/*.js games/*/*.js; do node --check "$f"; done
     node --test games/.kit/tests/*.test.mjs games/*/tests/*.test.mjs

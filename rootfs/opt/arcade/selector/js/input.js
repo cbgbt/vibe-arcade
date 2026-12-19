@@ -14,15 +14,12 @@ const REPEAT_NEXT_MS = 130;    // Delay between repeats.
 const BUTTON = { a: 0, b: 1, l: 4, r: 5, pairLeft: 8, pairRight: 9, up: 12, down: 13, left: 14, right: 15 };
 const REPEATS = new Set(['up', 'down', 'left', 'right']);
 
-// A keyboard does the same things, for an admin.
-const KEYS = {
-  ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down',
-  Enter: 'a', ' ': 'a', Backspace: 'b', PageUp: 'l', PageDown: 'r',
-};
+const MENU_KEYS = { Backspace: 'b', PageUp: 'l', PageDown: 'r' };
+const COMMAND = Object.fromEntries(['a', 'b', 'l', 'r', ...REPEATS].map((name) => [BUTTON[name], name]));
 
 /**
  * Start to read input. `handlers` has:
- *   press(name, player)   a command; `player` is the gamepad's player index
+ *   press(name, player)   a command; `player` is the gamepad index, absent for keys
  *   anyButton()           true while each button counts as "a" (the wake screen)
  *   chordFor(stickDown)   what a hold of the meta pair does now: { id, label, ms, stick },
  *                         or null when it does nothing. `stickDown` is true when the
@@ -42,7 +39,9 @@ export function startInput(handlers) {
   function readPads(now) {
     let pairHeld = false;
     let pairWithDown = false;
-    for (const pad of navigator.getGamepads()) {
+    const pads = navigator.getGamepads();
+    ArcadeKeys.observePads(pads, 0.5);
+    for (const pad of pads) {
       if (!pad) continue;
       const down = {
         a: pad.buttons[BUTTON.a]?.pressed,
@@ -105,11 +104,15 @@ export function startInput(handlers) {
   }
 
   addEventListener('keydown', (event) => {
-    if (event.key === 'Escape') handlers.escape();
-    else if (event.key === 'F1') handlers.settingsKey();
-    else if (KEYS[event.key]) handlers.press(KEYS[event.key], 0);
-    else return;
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    const key = ArcadeKeys.binding(event.code);
+    const command = MENU_KEYS[event.code] || (key && (COMMAND[key.button] || (handlers.anyButton() ? 'a' : null)));
+    if (!command && event.code !== 'Escape' && event.code !== 'F1') return;
     event.preventDefault();
+    if (!event.repeat) ArcadeKeys.useKeyboard(key?.player || ArcadeKeys.player || 1);
+    if (event.code === 'Escape') handlers.escape();
+    else if (event.code === 'F1') handlers.settingsKey();
+    else handlers.press(command);
   });
 
   requestAnimationFrame(readPads);

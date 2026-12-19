@@ -53,6 +53,7 @@ is not the same as the source. Change the kit in `games/.kit/` only.
 | --- | --- |
 | `kit-audio.js` | `Kit.sound` and `Kit.music`: the mixer, the chip and synth voices, the song sequencer and its clock, the effects, the standard's numbers. |
 | `kit-feel.js` | `Kit.feel`: hitstop, shake, flash, squash and stretch, coyote time, buffers, easing, interpolation. |
+| `kit-keys.js` | Keyboard bindings and control hints for the games and the menu. |
 | `kit.js` | `Kit`: the screen, the pixel font, input, the lobby, the panel map, the effects set, the loop. |
 | `tests/` | Tests that `just check` runs in Node. They are not copied. |
 
@@ -62,6 +63,7 @@ A game folder has its own `sound.js`: its songs and effects, as data. Its
 ```html
 <script src="kit-audio.js"></script>
 <script src="kit-feel.js"></script>
+<script src="kit-keys.js"></script>
 <script src="kit.js"></script>
 <script src="sound.js"></script>
 <script src="game.js"></script>
@@ -780,9 +782,10 @@ Kit.run(update, draw);
 
 `Kit.inputs[player]` has `x` and `y` (-1, 0 or 1), `buttons[i]` (down
 now), `pressed[i]` (went down; true for one step), `main` and `mainPressed`
-(button 0), and `pad` (the gamepad). On a computer, Player 1 has the arrows,
-Space for button 0 and the digit keys for the button of that index; Player
-2 has W, A, S, D, F (button 0) and G (button 1).
+(button 0), and `pad` (the gamepad). The [keyboard layout](../README.md#play-on-a-keyboard) mirrors
+both rows of cabinet buttons. Space and the top-row digits 0–5, 8 and 9
+also work for P1. Use 8 and 9 for the song and speaker checks in Gamepad Test.
+Keyboard input and gamepad input can drive the same player.
 
 ## Limits and errors to avoid
 

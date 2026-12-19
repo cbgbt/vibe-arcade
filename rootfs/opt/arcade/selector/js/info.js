@@ -26,7 +26,7 @@ function blockedNotice(game) {
 function playPrompt() {
   const play = document.createElement('p');
   play.className = 'info-play ui-label ui-hint is-big';
-  play.innerHTML = '<arcade-panel buttons="0" class="is-pressing"></arcade-panel> Play';
+  play.innerHTML = '<arcade-panel keys buttons="0" class="is-pressing"></arcade-panel> Play';
   return play;
 }
 

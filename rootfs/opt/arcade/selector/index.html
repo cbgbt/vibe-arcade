@@ -7,6 +7,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="stylesheet" href="/ui/arcade.css">
   <link rel="stylesheet" href="/menu.css">
+  <script src="/kit-keys.js"></script>
   <script src="/panel.js"></script>
   <script src="/shim.js"></script>
 </head>
@@ -36,10 +37,11 @@
     <p id="empty" class="ui-panel" hidden>No games yet. Put a USB drive with an <code>arcade-games</code> folder in the Pi.</p>
 
     <footer id="hints">
-      <span class="ui-hint"><arcade-panel stick="lr"></arcade-panel> Choose</span>
-      <span id="hint-play" class="ui-hint"><arcade-panel buttons="0"></arcade-panel> Play</span>
-      <span class="ui-hint"><arcade-panel buttons="4 5"></arcade-panel> Jump 5</span>
-      <span class="ui-hint"><arcade-panel buttons="8 9"></arcade-panel> Hold in a game to come back</span>
+      <span class="ui-hint"><arcade-panel keys stick="lr"></arcade-panel> Choose</span>
+      <span id="hint-play" class="ui-hint"><arcade-panel keys buttons="0"></arcade-panel> Play</span>
+      <span class="ui-hint"><arcade-panel keys buttons="4 5"></arcade-panel> Jump 5</span>
+      <span class="ui-hint cabinet-only"><arcade-panel buttons="8 9"></arcade-panel> Hold in a game to come back</span>
+      <span class="ui-hint keyboard-only"><kbd>Esc</kbd> Return to menu</span>
       <span id="count" class="ui-label"></span>
     </footer>
   </main>
@@ -54,7 +56,7 @@
   <div id="flash" aria-hidden="true"></div>
 
   <div id="banners">
-    <div id="hint" class="ui-banner is-small ui-hint" hidden><arcade-panel buttons="8 9"></arcade-panel> Hold: menu</div>
+    <div id="hint" class="ui-banner is-small ui-hint" hidden><span class="ui-hint cabinet-only"><arcade-panel buttons="8 9"></arcade-panel> Hold: menu</span><span class="ui-hint keyboard-only"><kbd>Esc</kbd> Menu</span></div>
     <div id="hold" class="ui-banner ui-hint" hidden><arcade-panel id="hold-map" buttons="8 9"></arcade-panel><span id="hold-label">Keep holding to go back</span><i id="hold-bar"></i></div>
     <div id="toast" class="ui-banner" hidden></div>
   </div>
@@ -65,9 +67,9 @@
       <dl id="facts"></dl>
       <ul id="actions"></ul>
       <p id="admin-help" class="ui-hints">
-        <span class="ui-hint"><arcade-panel stick="all"></arcade-panel> Move</span>
-        <span class="ui-hint"><arcade-panel buttons="0"></arcade-panel> Select</span>
-        <span class="ui-hint"><arcade-panel buttons="1"></arcade-panel> Back</span>
+        <span class="ui-hint"><arcade-panel keys stick="all"></arcade-panel> Move</span>
+        <span class="ui-hint"><arcade-panel keys buttons="0"></arcade-panel> Select</span>
+        <span class="ui-hint"><arcade-panel keys buttons="1"></arcade-panel> Back</span>
       </p>
       <p id="admin-note"></p>
     </div>
