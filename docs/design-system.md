@@ -1,9 +1,11 @@
 # The kiosk design system
 
 This document tells how Vibe Arcade, the kiosk of the office arcade cabinet,
-looks, moves and sounds, and which files give those qualities to a page. The files are in
-`rootfs/opt/arcade/selector/ui/` and the kiosk serves them at `/ui/`.
-A game can use them too: `<link rel="stylesheet" href="/ui/arcade.css">`.
+looks, moves and sounds, and which files give those qualities to a page. It
+also has the rules of the panel map and a description of the menu. The
+files are in `rootfs/opt/arcade/selector/ui/` and the kiosk serves them at
+`/ui/`. A game can use them too:
+`<link rel="stylesheet" href="/ui/arcade.css">`.
 
 ## Principles
 
@@ -156,7 +158,7 @@ as on the cabinet.
 
 The main action is where the first finger of the right hand rests.
 `config/pads.json` moves the buttons that the cabinet's controller reports to
-these positions.
+these positions (see [Button positions](cabinet.md#button-positions)).
 
 ### The meta pair
 
@@ -170,6 +172,8 @@ does not hold them by accident, because they are away from the play hand.
 | Hold the pair for 2 seconds | In the kiosk settings | Close the settings |
 
 The kiosk settings have a harder chord because they can shut down the Pi.
+[The kiosk settings](cabinet.md#the-kiosk-settings) tells what they show and
+do.
 
 ### How to draw it
 
@@ -201,6 +205,11 @@ the map.
 
 ## The menu
 
+The menu is a shelf of 3D game boxes above a retro grid floor, with a screen
+that shows the demo of the game that has the focus. The stick chooses a
+game, the main button plays it, and the two buttons of the right column jump
+5 games ([What each position does](#what-each-position-does)).
+
 The menu is made from the design system and adds four parts of its own:
 
 - **Backdrop.** Sky, stars, a horizon line, and a floor of lines that moves
@@ -215,8 +224,9 @@ The menu is made from the design system and adds four parts of its own:
 - **Text.** The name, players, genre, year, description and author of the
   game with the focus.
 
-A game with no cover gets a made cover from its title and accent color.
 A game with no accent color gets a color from the neon colors.
+[The game standard](game-standard.md#cover) tells what a game with no cover
+gets.
 
 Scenes:
 
@@ -224,10 +234,8 @@ Scenes:
   its prompt: the logo, the sun that comes up behind the floor, and a
   `NOW LOADING` line with a row of blocks. The desktop behind the menu has
   the same picture, so the scene does not change until the menu is there.
-  At shutdown the sun goes down. `scripts/make-splash.mjs` draws the splash
-  pictures from the tokens and the display font; draw them again after a
-  change to the logo, the colors or the floor.
-
+  At shutdown the sun goes down. [The boot splash](build.md#the-boot-splash)
+  has the tool that draws the pictures of the splash.
 - **Title screen to menu:** the menu comes in from near the player.
 - **Menu to game:** the menu flies at the player, the screen goes white,
   and the game comes on from a line, as a tube does.
@@ -267,9 +275,9 @@ loud, and going from the menu into a game is not a jump in loudness. Each
 effect has its own `trim` in `SOUNDS`, because a short square blip and a
 long sweep are not equally loud at one gain. `just measure-audio menu`
 renders each effect offline with `schedule()` and fails one that is more
-than 2 LU from the target; `LOUDNESS` in `ui/sound.js` must be the `ui`
+than 2 LU from the target. `LOUDNESS` in `ui/sound.js` must be the `ui`
 class of the standard. The numbers and the reasons are in
-`docs/sound-and-feel.md` ("The standard").
+[the sound standard](sound.md#the-standard).
 
 **Design.** The design system owns the menu's sound; `ui/` is not a game.
 The menu does not use the kit's mixer: it plays one short effect at a time,
@@ -281,7 +289,7 @@ and then the game's page loads and starts its lobby song at -18 LUFS. So
 there is a short silence between the two, and both are at the same level.
 
 The games have their own sound engine and their own standard for levels,
-music and effects: `docs/sound-and-feel.md`.
+music and effects: [Sound](sound.md).
 
 ## Fonts and licenses
 

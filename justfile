@@ -37,7 +37,7 @@ check-slow:
 kit:
     scripts/sync-kit.sh
 
-# Measure the songs and effects of each game against docs/sound-and-feel.md, for example: just measure-audio pad-test
+# Measure the songs and effects of each game against docs/sound.md, for example: just measure-audio pad-test
 measure-audio *args:
     node scripts/measure-audio.mjs {{args}}
 

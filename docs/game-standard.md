@@ -6,7 +6,7 @@ kiosk does with it. `just check` examines every game in `games/` against it.
 ## Principles
 
 - **A game is one folder that works alone.** All files the game uses are in
-  its folder, because the kiosk has no network and a USB update copies
+  its folder, because the kiosk works with no network and an update copies
   folders.
 - **The menu shows what the folder supplies and makes the rest.** A game with
   only an `index.html` gets a made cover, so a new game is on the menu before
@@ -25,11 +25,13 @@ games/<id>/
   demo.webm     optional   a video demo
 ```
 
-`<id>` is the folder name: lower-case letters, digits and `-`.
+`<id>` is the folder name: lower-case letters, digits and `-`. The kiosk
+serves the folder from a local web server, and the game must work there
+with no network.
 
 A game can have more files. The sample games also have `game.js` (the
 game), `sound.js` (its songs and effects as data) and copies of the shared
-kit, `kit.js`, `kit-audio.js` and `kit-feel.js`. See "The kit".
+kit, `kit.js`, `kit-audio.js` and `kit-feel.js`. See [The kit](#the-kit).
 
 ## game.json
 
@@ -71,6 +73,8 @@ The cover is the front of the game's box on the menu shelf.
   number without smoothing.
 
 A game with no cover gets a made cover with its title and `accent` color.
+`games/.make/` has the tool that drew the covers of the sample games (see
+[Picture tools](build.md#picture-tools)).
 
 ## Demo
 
@@ -104,6 +108,9 @@ A game with no demo shows its cover.
 - `navigator.getGamepads()[0]` is always Player 1 and `[1]` is Player 2. All
   gamepads have the "standard" mapping. The stick is the d-pad, buttons
   12 (up), 13 (down), 14 (left), 15 (right), and also axes 0 and 1.
+  [The player order](cabinet.md#the-panels-and-the-player-order) tells how
+  the kiosk gives a panel its player number.
+- A short press is not lost when the page draws slowly.
 - Button 0 is the main action: the bottom left of the six buttons, where
   the hand rests. Button 1 is next to it. Buttons 2 to 5 are the other four
   of the six. Buttons 8 and 9 are the two above the stick.
@@ -122,14 +129,15 @@ A game with no demo shows its cover.
 
 ## Kiosk version
 
-A card gets new games from the network without a new flash, but it gets a
+A card gets [new games from the network](cabinet.md#games-from-the-repository)
+without a new flash, but it gets a
 new kiosk (the menu, the server, the panel map, what this document says the
 kiosk gives a game) only with a flash. So a new game can arrive on a card
 whose kiosk is too old for it. The kiosk version prevents a broken game:
 
 - `config/kiosk-version` is the version of the kiosk in this repository: one
   whole number. A card has the number that the repository had when the card
-  was flashed. The kiosk settings show it.
+  was flashed. [The kiosk settings](cabinet.md#the-kiosk-settings) show it.
 - Add 1 to it in the same change that gives a game something new to rely on:
   a new part of `navigator.arcade`, a new field of `game.json` that the menu
   must understand, a change in what the kiosk does with gamepads or sound.
@@ -181,28 +189,40 @@ In a page made of elements:
 - The sample games use `Kit.control(ctx, x, y, { buttons, stick, player, text })`
   from the kit, which draws the map and the word in one call.
 
-`docs/design-system.md` has all the rules of the panel map.
+[The panel map](design-system.md#the-panel-map) has all the rules of the
+map and the options of `panel.draw`.
 
 ## Sound and feel
 
-A game makes its own sound; the kiosk only makes a demo silent. So that all
-games are equally loud and feel alike, `docs/sound-and-feel.md` gives the
-target level of music and of each class of effect, the rules for the
-cabinet's small speakers, and the windows of hitstop, coyote time and input
-buffers. `just measure-audio` measures a game that uses the kit, and
-`just render-audio` writes its songs to WAV files to listen to.
+A game makes its own sound. The kiosk only makes a demo silent. Two
+documents keep all games equally loud and alike to play:
+
+- [Sound](sound.md) gives the target level of music and of each level class
+  of effect, and the rules for the cabinet's small speakers.
+  `just measure-audio` measures a game that uses the kit, and
+  `just render-audio` writes its songs to WAV files to listen to.
+- [Feel](feel.md) gives the windows of hitstop, coyote time and input
+  buffers, and the limits of shake and flash.
 
 ## The kit
 
-A game does not have to use it, but the kit does the common work: the pixel
-screen, input, the join screen, the panel map with a word, the sound engine,
-and the feel tools. Its one source is `games/.kit/`. `just kit` copies it
-into each game that has kit files, and `just check` fails when a copy is
-different, when `index.html` does not load the files in order, or when a
-kit test or a test of a game (`games/<game>/tests/*.test.mjs`) fails. The
-kit's audio uses only the Web Audio calls that Chromium and Firefox both
-have, and `just smoke` opens each game in both. To start a new game, copy
-the folder of a sample game.
+The kit is the shared code of the sample games. A game does not have to use
+it, but the kit does the common work: the pixel screen, input, the join
+screen, the panel map with a word, a chip sound engine with music, and the
+feel tools.
+
+- The one source of the kit is `games/.kit/`. Change the kit there only.
+- `just kit` (`scripts/sync-kit.sh`) copies the kit into each game that has
+  kit files, because a game folder must work alone.
+- `just check` fails when a copy is different from the source, when
+  `index.html` does not load the files in order, or when a test of the kit
+  or of a game fails.
+- [The sound part of the kit](sound.md#the-sound-part-of-the-kit) has the
+  order of the files and the rule for the names in `sound.js`.
+- [The feel part of the kit](feel.md#the-feel-part-of-the-kit) has the
+  other kit files and the place of a game's tests.
+
+To start a new game, copy the folder of a sample game.
 
 ## What a game must not do
 

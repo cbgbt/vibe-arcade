@@ -1,12 +1,12 @@
-# Sound and feel
+# Sound
 
-This document tells a game author how a sample game sounds and how it feels
-to play. It gives the levels of the music and the effects, the rules for
-composing for the cabinet's small speakers, the song format of the kit, the
-windows and limits of the feel tools, and the API of the kit.
-`just measure-audio` measures each game and the menu against the sound
-rules, `just render-audio` writes the songs to WAV files to listen to, and
-`just check` tests the kit and the feel tools.
+This document tells a game author how a sample game sounds. It gives the
+levels of the music and the effects, the rules for composing for the
+cabinet's small speakers, the song format of the kit, and the sound API of
+the kit. `just measure-audio` measures each game and the menu against the
+sound rules, `just render-audio` writes the songs to WAV files to listen to,
+and `just check` tests the kit. [Feel](feel.md) tells how a game feels to
+play.
 
 ## Principles
 
@@ -32,29 +32,20 @@ rules, `just render-audio` writes the songs to WAV files to listen to, and
 - **Sound design has its own fine clock.** Tables and kills count in ticks
   of 5.6 ms on the audio clock, not in rows. So a 10 ms blip is the same in a
   slow song and a fast one.
-- **The same input feels the same in every game.** The kit gives the same
-  hitstop, coyote time, buffers and shake to all games. A player who learns
-  one game knows how the others react.
-- **Fixed steps, smooth frames.** The game moves in fixed steps of 1/60 s,
-  so the rules are the same on any display. The frame draws between two
-  steps, so motion is smooth at 50, 60 or 120 Hz.
 - **A sound failure never stops a game.** When the browser refuses a sound
   call, the kit turns the sound of the page off, logs the error once, and
   the game and its song clock go on.
 
-## The kit
+## The sound part of the kit
 
-The kit is the shared code of the sample games. Its one source is
-`games/.kit/`. `just kit` (`scripts/sync-kit.sh`) copies it into each game
-folder, because a game folder must work alone. `just check` fails when a copy
-is not the same as the source. Change the kit in `games/.kit/` only.
+The kit is the shared code of the sample games.
+[The game standard](game-standard.md#the-kit) tells where its source is and
+how each game gets its copy. [Feel](feel.md#the-feel-part-of-the-kit) has
+the other kit files and the tests.
 
 | File | Content |
 | --- | --- |
 | `kit-audio.js` | `Kit.sound` and `Kit.music`: the mixer, the chip and synth voices, the song sequencer and its clock, the effects, the standard's numbers. |
-| `kit-feel.js` | `Kit.feel`: hitstop, shake, flash, squash and stretch, coyote time, buffers, easing, interpolation. |
-| `kit.js` | `Kit`: the screen, the pixel font, input, the lobby, the panel map, the effects set, the loop. |
-| `tests/` | Tests that `just check` runs in Node. They are not copied. |
 
 A game folder has its own `sound.js`: its songs and effects, as data. Its
 `index.html` loads the files in this order:
@@ -73,18 +64,14 @@ a function at the top level of `sound.js` has the same scope as the names of
 of `sound.js` inside a function, `(() => { ... })();`, or give its names a
 prefix.
 
-A game's own tests are in `games/<game>/tests/`. `just check` runs each
-`*.test.mjs` file there. A test that takes more than some seconds is a slow
-test: name it `*.slow.mjs`, and `just check-slow` runs it.
-
 ## The standard
 
 All loudness is K-weighted loudness of the mono sum (L + R) / 2, after
 ITU-R BS.1770. A song is measured as integrated loudness over one pass. An
 effect is measured as **peak loudness**: the loudness of its loudest 100 ms.
 All peaks are true peaks (4 times oversampled), in dBFS. The numbers are in
-`Kit.sound.STANDARD` and `Kit.feel.FEEL`; a test makes sure that this
-document has the same numbers.
+`Kit.sound.STANDARD`. A test makes sure that this document has the same
+numbers.
 
 | Quantity | Value |
 | --- | --- |
@@ -136,7 +123,7 @@ document has the same numbers.
 
 ### Gain structure
 
-```
+```text
 voices -> effect gain (class + trim) -> effects bus (crowd) ------------------------\
 voices -> channel gain (layer) [-> pan] [-> pump] -> song gain (trim) -> music bus -> duck -+-> master
 master -> high-pass 80 Hz -> limiter -> safety clipper -> speakers
@@ -185,7 +172,7 @@ song that loses more than 2 dB when its channels play as one.
 
 ### How to measure and listen
 
-```
+```sh
 just measure-audio              # all games and the menu
 just measure-audio pad-test     # one game
 just measure-audio menu         # the menu's effects
@@ -215,7 +202,8 @@ same numbers. For each game it prints:
 It also prints the calibration of the mixer, the kit's own effects, the
 ducking of the reference song, a test of the scheduler on a real audio clock
 while the page stops for 100 ms at a time, and the menu's effects (see
-`docs/design-system.md`, "Sound"). It exits with status 1 when a check fails.
+[the menu's sound](design-system.md#sound)). It exits with status 1 when a
+check fails.
 
 `just render-audio` renders each song through the real mixer (with the
 high-pass and the limiter) into `out/audio/<game>/<song>.wav`. A song that
@@ -540,7 +528,7 @@ const example = {
 | Landing, a knock | `ui` | A short low thump: a falling triangle with a little noise. |
 | Jump | `action` | A quick rising pulse, from C5 to C6 or above, so that it is above the lead. |
 | Score, pickup | `reward` | A bright, short rising interval (a fourth or a fifth), 0.3 s or less. Use `vary` and `pitch`. |
-| Hit, crash, out | `impact` | A noise burst with a falling tone, 0.4 s or less. With a medium or heavy hitstop and a shake. |
+| Hit, crash, out | `impact` | A noise burst with a falling tone, 0.4 s or less. With a medium or heavy [hitstop](feel.md#the-standard) and a shake. |
 | Timer warning | `ui` | `warn` (kit): a high, short tick on the beat of each second of the last 10 s. Set `Kit.music.intensity(1)` at the same time. |
 | Lose | `impact` | A falling phrase in minor, or a falling slide. Sad, not harsh. |
 | Win, end of a round | `big` | `win` (kit): a short major fanfare. Or a jingle song; stop the round song first. |
@@ -579,77 +567,11 @@ What each game's music is:
   off-beats, and a rush in the last 10 seconds that lands on the end
   whistle's beat.
 
-The menu has its own effects (`docs/design-system.md`, "Sound"), at the `ui`
-level, so that going from the menu into a game is not a jump in loudness.
-
-## Feel
-
-| Quantity | Value |
-| --- | --- |
-| Hitstop | 50 ms, 83 ms, 133 ms; 200 ms at most |
-| Coyote time | 100 ms |
-| Jump buffer | 120 ms |
-| Input buffer | 100 ms |
-| Shake | 4 px at most, half gone in 60 ms |
-| Flash | 60 % opacity at most, 3 in a second at most |
-
-- **Hitstop.** After a hit, the world stops for 3 steps (light: a ball
-  hit, a comet), 5 steps (medium: a crash, a big pickup) or 8 steps (heavy:
-  a player is out, the round ends). Use one of the three. The effects, the
-  shake, the music and the song clock go on. Reason: the stop gives the hit
-  weight and lets the eye see it.
-- **Coyote time.** A ground jump still works for 100 ms (6 steps) after the
-  feet leave the edge. Reason: a player presses at the edge, and the eye is
-  slower than the step.
-- **Jump buffer.** A jump pressed up to 120 ms (7 steps) before the feet land
-  starts in the step they land. Reason: a player presses before the landing,
-  and a lost press feels like a broken button.
-- **Input buffer.** Any other action pressed up to 100 ms too early (for
-  example while an animation ends) still happens.
-- **Shake.** 4 game pixels at most; it goes away by half each 60 ms. Use
-  1 to 2 px for a small hit and 3 to 4 px for a big one. Shake the world, not
-  the score and the text. Reason: more shake makes the screen hard to read
-  across the room.
-- **Flash.** 60 % opacity at most and 3 flashes in a second at most, for
-  players who are sensitive to flashing light. The kit leaves out a flash
-  that comes too soon. On the cabinet a flash is for the end of a round and
-  the winner, not for an event that comes many times a round. The flash
-  covers the whole screen, also while the world shakes.
-- **Squash and stretch.** Stretch on a jump (-0.2 to -0.3), squash on a
-  landing (0.2 to 0.4). The shape keeps its area, and `hit()` changes it at
-  once, so that the picture that a hitstop holds is the squashed one.
-- **Interpolation.** Mark each moving body at the start of its step and
-  draw it with `Kit.feel.drawX()` and `drawY()`, so that it moves smoothly
-  on a display that is not 60 Hz.
-- **Sound with the action.** The sound of an event starts in the step of
-  the event, also in a hitstop. The effect's class matches the size of the
-  hitstop and the shake: `action` with no or a light stop, `impact` with a
-  medium or heavy stop and a shake, `big` with a heavy stop and a flash.
-- **Input latency.** A press is used in the first step after it, and that
-  step is drawn in the same frame: one step (16.7 ms) at most from the press
-  to the picture.
-
-### The loop of the kit
-
-`Kit.run(update, draw)` calls `update(dt)` in fixed steps of 1/60 s and
-`draw(alpha)` once a frame:
-
-- A frame within 2 ms of a whole number of steps counts as exact, so a 60 Hz
-  display gets one step in each frame, never 0 or 2.
-- A 120 Hz display gets a step every second frame, a 50 Hz display one or
-  two. `alpha` (0 to 1) tells how far the time is between two steps.
-- A slow frame runs 5 steps at most and drops the rest of the time, so a
-  slow computer does not fall further behind.
-- The kit reads the gamepads each frame and the keyboard on each key. A
-  button that goes down and up between two steps is still `pressed` in the
-  next step, once.
-- Steps follow the frames, and a display of 59.94 Hz makes 60 s of steps
-  last 60.06 s. So a round clock that must stay on the beat uses the song
-  clock (`Kit.music.beat`), not a count of steps.
+The menu has its own effects ([the menu's sound](design-system.md#sound)),
+at the `ui` level, so that going from the menu into a game is not a jump in
+loudness.
 
 ## API
-
-### Sound
 
 ```js
 // sound.js of the game
@@ -678,7 +600,7 @@ Kit.music.playing;               // 'main', or null
 ```
 
 `Kit.sound.play(name, options)`: `pitch` (semitones), `pan` (-1 left to 1
-right; games do not pan, see "Stereo and the mono sum"), `quantize` (beats:
+right; games do not pan, see [Stereo and the mono sum](#stereo-and-the-mono-sum)), `quantize` (beats:
 start on the next whole multiple of this many beats of the song that plays).
 An unknown name throws an error.
 
@@ -688,9 +610,10 @@ multiple of this many beats of the song that plays, and stop that song
 there). A new song plays at tempo 1. From the call on, `Kit.music.playing` is
 the new song and `Kit.music.beat` is its beat, below 0 until it starts.
 
-**The song clock.** `Kit.music.beat` is the position of the song that plays,
-in beats from its first row, on the audio clock that the kit schedules the
-notes on. It is below 0 before the song starts, it does not go back at the
+### The song clock
+
+`Kit.music.beat` is the position of the song that plays, in beats from its
+first row, on the audio clock that the kit schedules the notes on. It is below 0 before the song starts, it does not go back at the
 loop, and it is null when no song plays. A song that plays once ends at the
 end of its last row. In a demo the songs are silent, but their clock runs on
 the page's clock, so a demo can use the beat too. To put a sound on a beat:
@@ -715,8 +638,10 @@ function updateCount() {
 }
 ```
 
-**Tempo.** `Kit.music.tempo(scale)` sets the tempo of the song that plays to
-`scale` times its own (0.5 to 2). The rows that are already on the clock (the
+### Tempo
+
+`Kit.music.tempo(scale)` sets the tempo of the song that plays to `scale`
+times its own (0.5 to 2). The rows that are already on the clock (the
 look-ahead, 150 ms) keep their time; the next rows come at the new tempo.
 Tables and kills count in ticks and do not change. Change the tempo in small
 steps (1 %), not in each game step.
@@ -724,65 +649,8 @@ steps (1 %), not in each game step.
 `Kit.sound.off` is true after a sound call failed: the page has no sound,
 and the game and the song clock go on.
 
-### Feel
-
-```js
-const stop = Kit.feel.hitstop();
-const jump = Kit.feel.jump();               // coyote time and jump buffer
-const fx = Kit.effects();                   // particles, pops, shake, flash
-const body = { x: 40, y: 100, vy: 0, grounded: true };
-
-function update(dt) {
-  fx.update(dt);                            // effects move in a hitstop too
-  if (stop.update(dt)) return;              // the world is stopped
-  Kit.feel.mark(body);                      // before the body moves
-  if (jump.update(dt, body.grounded, Kit.inputs[0].mainPressed)) takeOff();   // before the move
-  const landed = moveAndCollide(body);      // sets body.grounded
-  if (landed && jump.landed()) takeOff();   // a buffered press jumps in the landing step
-  // on a hit:
-  //   stop.start(Kit.feel.FEEL.hitstop.medium); fx.shake(3); Kit.sound.play('crash');
-}
-
-function draw(alpha) {
-  const [dx, dy] = fx.offset();
-  ctx.save();
-  ctx.translate(dx, dy);
-  drawPlayer(Kit.feel.drawX(body, alpha), Kit.feel.drawY(body, alpha));
-  fx.draw(ctx);
-  ctx.restore();
-}
-
-Kit.run(update, draw);
-```
-
-| Tool | Use |
-| --- | --- |
-| `hitstop()` | `start(seconds)`; `update(dt)` is true while stopped. |
-| `jump(options)` | `update(dt, grounded, pressed)` before the move: true in the step the ground jump starts. `landed()` after the move, in a step in which the body landed: true when a buffered press starts the jump now. `buffered`: true while a press waits. `canJump`, `clearPress()`. Options: `coyote`, `buffer` in seconds. |
-| `coyote(seconds)` | `observe(grounded)`, `ready`, `use()`, `update(dt)`. |
-| `buffer(seconds)` | `press()`, `ready`, `take()`, `clear()`, `update(dt)`. |
-| `shake()` | `add(pixels)`, `update(dt)`, `x`, `y`. `Kit.effects()` has one. |
-| `flash()` | `start(color, seconds)`, `update(dt)`, `draw(ctx, w, h)`. `Kit.effects()` has one: `fx.flash(color)`. |
-| `squash()` | `hit(amount)` (the shape changes at once), `update(dt)`, `x`, `y` (scale factors). |
-| `mark(body)`, `drawX(body, alpha)`, `drawY(body, alpha)` | Interpolation. Mark again after a jump to a new place. |
-| `ease.*` | `linear`, `inQuad`, `outQuad`, `inOutQuad`, `outCubic`, `inOutSine`, `outBack`, `outElastic`. |
-| `lerp`, `clamp`, `approach` | Small math. |
-
-### Drawing
-
-| Tool | Use |
-| --- | --- |
-| `Kit.sprite(ctx, rows, palette, x, y, scale, flip)` | `scale` is a number or `[x, y]`: a squashed sprite is `[2 * squash.x, 2 * squash.y]`. Each sprite pixel covers whole game pixels, with no gaps. |
-| `fx.pop(text, x, y, color, { scale })` | A word that floats up; `scale` 2 for a large one. |
-| `Kit.drawLobby(ctx, lobby, y)` | The join slots, on a dark plate of its own. |
-
-### Input
-
-`Kit.inputs[player]` has `x` and `y` (-1, 0 or 1), `buttons[i]` (down
-now), `pressed[i]` (went down; true for one step), `main` and `mainPressed`
-(button 0), and `pad` (the gamepad). On a computer, Player 1 has the arrows,
-Space for button 0 and the digit keys for the button of that index; Player
-2 has W, A, S, D, F (button 0) and G (button 1).
+[Feel and sound together](feel.md#feel-and-sound-together) has the rules for
+a sound in the step of its event and for a round clock on the beat.
 
 ## Limits and errors to avoid
 
@@ -806,10 +674,6 @@ Space for button 0 and the digit keys for the button of that index; Player
 - The kit uses only the Web Audio calls that Chromium and Firefox both have
   (no `cancelAndHoldAtTime`), so a game works in both. `just smoke` opens
   each game in both browsers.
-- Mark each moving body in each step. A body that is not marked in a step
-  draws at its position, with no interpolation.
-- Update the effects (`fx.update(dt)`) before the hitstop's `return`, or
-  the shake and the particles stop too.
 - Notes cost the Pi: each note is one to four audio nodes. Fast arpeggios
   and tables cost no nodes (they change a value on the clock); a synth note
   is one node; an echo channel doubles the notes of its source. The meter

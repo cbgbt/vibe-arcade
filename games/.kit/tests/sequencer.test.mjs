@@ -139,9 +139,9 @@ test('wrong song data throws an error that names the field', () => {
   fails({ a: { lead: 'C5 .' } }, /synth\.cutoff/, { instruments: { lead: { wave: 'synth', synth: { cutoff: [2, 0] } } } });
 });
 
-test('the worked example of docs/sound-and-feel.md is a valid song', async () => {
+test('the worked example of docs/sound.md is a valid song', async () => {
   const { readFileSync } = await import('node:fs');
-  const doc = readFileSync(new URL('../../../docs/sound-and-feel.md', import.meta.url), 'utf8');
+  const doc = readFileSync(new URL('../../../docs/sound.md', import.meta.url), 'utf8');
   const code = /```js\n(const example = \{[\s\S]*?\n\};)\n```/.exec(doc);
   assert.ok(code, 'the document has the example');
   const sound = soundOf();

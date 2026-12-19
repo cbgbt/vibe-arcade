@@ -6,7 +6,7 @@
 // each game's sound.js (Kit.sound.define() data), and renders each song and
 // each effect through the kit's own mixer in an OfflineAudioContext at
 // 48 kHz. It prints one table for each game and exits with status 1 when a
-// number is outside the standard (docs/sound-and-feel.md). The targets come
+// number is outside the standard (docs/sound.md). The targets come
 // from Kit.sound.STANDARD in kit-audio.js, so the meter and the kit have the
 // same numbers.
 //
@@ -446,7 +446,7 @@ const kitEffects = await kitPage.evaluate(() => Object.keys(Kit.sound.library.ef
 const kitResult = await kitPage.evaluate(measureInPage, { calibrate: true, effects: kitEffects, songs: [] });
 const unitLoudness = await kitPage.evaluate(() => Kit.sound.UNIT_LOUDNESS);
 
-console.log('Sound standard (games/.kit/kit-audio.js, docs/sound-and-feel.md)');
+console.log('Sound standard (games/.kit/kit-audio.js, docs/sound.md)');
 const classes = Object.entries(STANDARD.classes);
 table(['what', 'target'], [
   ['music loudness', `${STANDARD.music.loudness} LUFS +-${STANDARD.music.tolerance}, true peak <= ${STANDARD.music.peak} dBFS`],
