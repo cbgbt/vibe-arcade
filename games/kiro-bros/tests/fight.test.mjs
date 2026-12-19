@@ -128,3 +128,46 @@ test('the distance of a smash grows with percent and a smash at 100 % is a KO fr
   assert.equal(hitDistance(100, 'smash').stocks, 2);
   assert.equal(hitDistance(0, 'smash').stocks, 3);
 });
+
+test('the up key jumps: a jump input with the stick up leaves the ground and the stick still aims', () => {
+  const w = world();
+  const f = w.fighters[0];
+  run(KB, w, 1, input(KB, 0, -1, ['jump'], ['jump']));
+  run(KB, w, 8, input(KB, 0, -1, ['jump']));
+  assert.ok(!f.grounded && f.vy < 0, `${f.state} ${f.vy}`);
+  KB.stepWorld(w, [input(KB, 0, -1, ['attack', 'jump'], ['attack']), KB.neutralInput()]);
+  assert.equal(f.moveName, 'uair');
+});
+
+test('a double jump works once per airtime after walking off the stage and resets on landing', () => {
+  const w = world();
+  const f = w.fighters[0];
+  f.x = 74;
+  run(KB, w, 40, input(KB, -1, 0));
+  assert.ok(f.y > 128 && f.jumps === 1, `${f.state} ${f.y}`);
+  const before = f.vy;
+  KB.stepWorld(w, [input(KB, 0, -1, ['jump'], ['jump']), KB.neutralInput()]);
+  assert.ok(f.vy < before - 2 && f.jumps === 0);
+  KB.stepWorld(w, [input(KB, 0, -1), KB.neutralInput()]);
+  const second = f.vy;
+  KB.stepWorld(w, [input(KB, 0, -1, ['jump'], ['jump']), KB.neutralInput()]);
+  assert.ok(f.vy >= second, 'no third jump');
+  f.x = 160; f.y = 100; f.vy = 2; f.grounded = false;
+  run(KB, w, 60, null);
+  assert.ok(f.grounded && f.jumps === 1);
+});
+
+test('every fighter recovers from below the ledge with the double jump and the up special', () => {
+  KB.ROSTER.forEach((char, id) => {
+    const w = world(id, 3);
+    const f = w.fighters[0];
+    Object.assign(f, { x: 55, y: 188, vy: 1, grounded: false, state: 'air', t: 0 });
+    let back = false;
+    for (let i = 0; i < 220 && !back; i++) {
+      const inp = input(KB, 1, -1, [], i === 1 ? ['jump'] : i === 2 ? ['special'] : []);
+      KB.stepWorld(w, [inp, KB.neutralInput()]);
+      back = f.state === 'ledge' || f.state === 'ledgeclimb' || (f.grounded && f.y <= 128);
+    }
+    assert.ok(back && f.stocks === 3, `${char.id} did not recover`);
+  });
+});

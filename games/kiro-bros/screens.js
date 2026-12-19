@@ -86,6 +86,7 @@
     Kit.text(ctx, `STAGE: ${KB.STAGES[sel.stage].name}`, W / 2, 136, { color: '#c9a8ff', align: 'center', shadow: '#000' });
     controlRow(ctx, 144, CONTROLS_ROW_1);
     controlRow(ctx, 160, CONTROLS_ROW_2);
+    Kit.text(ctx, 'UP/W JUMP, AGAIN: DOUBLE. SHIELD+JUMP+DOWN: SLIDE', W / 2, 172, { color: '#8a7cb8', align: 'center' });
   }
 
   /** A banner over the fight: READY, then FIGHT. */

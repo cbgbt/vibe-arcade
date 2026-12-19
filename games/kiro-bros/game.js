@@ -20,6 +20,10 @@ const SELECT_START_STEPS = 30;
 const HEAVY_HIT = 70;               // Knockback from which a hit is heavy: its own sound and a shake.
 
 const ctx = Kit.screen();
+const SCALE = KB.vfx.SCALE;         // The canvas is this many times the game size, so that motion is smooth at a third of a pixel.
+ctx.canvas.width = Kit.WIDTH * SCALE;
+ctx.canvas.height = Kit.HEIGHT * SCALE;
+ctx.imageSmoothingEnabled = false;
 const fx = Kit.effects();
 
 let mode = 'title';                 // title | select | intro | fight | over
@@ -29,6 +33,7 @@ let modeSteps = 0;                  // Steps in the current mode.
 let sel = { cursor: [0, 1], locked: [false, false], stage: 0 };
 let stats = { kos: [0, 0], taken: [0, 0] };
 let matchChars = [0, 1];
+const cam = { x: 0, y: 0, px: 0, py: 0 };   // The eased pan of the world toward the fighters, and its last step.
 
 function setMode(next) {
   mode = next;
@@ -42,6 +47,8 @@ function startMatch() {
   world.fighters.forEach((f) => { f.sq = Kit.feel.squash(); Kit.feel.mark(f); });
   stats = { kos: [0, 0], taken: [0, 0] };
   fx.clear();
+  KB.vfx.clear();
+  cam.x = cam.y = cam.px = cam.py = 0;
   Kit.music.intensity(0);
   Kit.music.play('fight');
   Kit.sound.play('count');
@@ -62,46 +69,53 @@ function handle(ev) {
     case 'jump':
       Kit.sound.play('jump', { ...at, pitch: 2 * ev.index });
       f.sq.hit(-0.25);
-      fx.burst(ev.x, ev.y, '#d9d4e6', 4, 30);
+      KB.vfx.puff(ev.x, ev.y, -1, 2);
+      KB.vfx.puff(ev.x, ev.y, 1, 2);
       break;
     case 'djump':
       Kit.sound.play('jump', { ...at, pitch: 7 + 2 * ev.index });
       f.sq.hit(-0.3);
-      fx.burst(ev.x, ev.y - 4, color, 8, 40);
+      KB.vfx.ring(ev.x, ev.y - 2, color, 15, 18);
+      KB.vfx.ring(ev.x, ev.y - 2, '#ffffff', 9, 12);
+      KB.vfx.puff(ev.x, ev.y, 0, 3, color);
       break;
     case 'land':
       Kit.sound.play('land', at);
       f.sq.hit(Math.min(0.35, 0.1 + ev.speed * 0.08));
-      fx.burst(ev.x, ev.y, '#d9d4e6', 3, 25);
+      KB.vfx.puff(ev.x, ev.y, -1, 2 + Math.round(ev.speed));
+      KB.vfx.puff(ev.x, ev.y, 1, 2 + Math.round(ev.speed));
       break;
     case 'hit': {
       const heavy = ev.kb >= HEAVY_HIT;
       Kit.sound.play(heavy ? 'smash' : 'hit', { ...at, pitch: Math.round(Math.min(6, ev.percent / 40)) });
-      fx.burst(ev.x, ev.y - 9, '#fff', heavy ? 14 : 7, heavy ? 110 : 70);
+      KB.vfx.spark(ev.x, ev.y - 9, ev.ux, ev.uy, Math.min(1, ev.kb / 110));
+      fx.burst(ev.x, ev.y - 9, '#fff', heavy ? 10 : 4, heavy ? 110 : 60);
       fx.shake(Math.min(4, 1 + ev.kb / 40));
       if (heavy) fx.flash('#ffffff', 0.06);
       stats.taken[ev.index] += ev.dmg;
       f.sq.hit(0.3);
       break;
     }
-    case 'block': Kit.sound.play('block', at); fx.burst(ev.x, ev.y - 9, Kit.playerColor(ev.index + 1), 6, 50); break;
-    case 'shieldbreak': Kit.sound.play('shieldbreak', at); fx.shake(3); fx.burst(ev.x, ev.y - 9, Kit.playerColor(ev.index + 1), 20, 90); break;
+    case 'block': Kit.sound.play('block', at); KB.vfx.ring(ev.x, ev.y - 9, '#ffffff', 12, 10, 1); fx.burst(ev.x, ev.y - 9, Kit.playerColor(ev.index + 1), 4, 50); break;
+    case 'shieldbreak': Kit.sound.play('shieldbreak', at); fx.shake(3); KB.vfx.ring(ev.x, ev.y - 9, '#ffffff', 22, 22, 1); fx.burst(ev.x, ev.y - 9, Kit.playerColor(ev.index + 1), 20, 90); break;
     case 'ko': {
       Kit.sound.play('ko', at);
-      fx.burst(ev.edgeX, ev.edgeY, color, 40, 150);
+      KB.vfx.ko(Math.max(6, Math.min(Kit.WIDTH - 6, ev.edgeX)), Math.max(6, Math.min(Kit.HEIGHT - 6, ev.edgeY)), color);
+      fx.burst(ev.edgeX, ev.edgeY, color, 24, 150);
       fx.shake(4);
       fx.flash('#ffffff', 0.12);
       fx.pop('KO!', Math.max(20, Math.min(Kit.WIDTH - 20, ev.edgeX)), Math.max(14, Math.min(Kit.HEIGHT - 30, ev.edgeY)), '#ffcf3f', { scale: 2 });
       if (ev.by >= 0 && ev.by !== ev.index) stats.kos[ev.by] += 1;
       break;
     }
-    case 'respawn': Kit.sound.play('respawn', at); f.lastX = f.x; f.lastY = f.y; fx.burst(ev.x, ev.y, color, 12, 60); break;
+    case 'respawn': Kit.sound.play('respawn', at); f.lastX = f.x; f.lastY = f.y; KB.vfx.ring(ev.x, ev.y, color, 18, 26); KB.vfx.puff(ev.x, ev.y, 0, 6, color); break;
     case 'ledge': Kit.sound.play('ledge', at); f.lastX = f.x; f.lastY = f.y; break;
-    case 'roll': Kit.sound.play('roll', at); break;
-    case 'fastfall': fx.burst(ev.x, ev.y - 6, '#d9d4e6', 2, 20); break;
+    case 'slide': Kit.sound.play('roll', { ...at, pitch: 5 }); KB.vfx.puff(ev.x - ev.dir * 3, ev.y, -ev.dir, 5); KB.vfx.ring(ev.x, ev.y - 1, '#ffffff', 10, 10, 0.25); f.sq.hit(0.2); break;
+    case 'roll': Kit.sound.play('roll', at); KB.vfx.puff(ev.x, ev.y, -f.face, 3); break;
+    case 'fastfall': KB.vfx.streak(ev.x, ev.y); break;
     case 'tech': Kit.sound.play('ledge', at); break;
-    case 'bounce': Kit.sound.play('land', at); break;
-    case 'boom': Kit.sound.play('boom', at); fx.shake(3); fx.burst(ev.x, ev.y, '#ffcf7a', 16, 100); break;
+    case 'bounce': Kit.sound.play('land', at); KB.vfx.puff(ev.x, ev.y, -1, 3); KB.vfx.puff(ev.x, ev.y, 1, 3); break;
+    case 'boom': Kit.sound.play('boom', at); fx.shake(3); KB.vfx.ring(ev.x, ev.y - 4, '#ffcf7a', 26, 16, 1); fx.burst(ev.x, ev.y, '#ffcf7a', 12, 100); break;
     case 'over': Kit.music.play('win'); setMode('over'); break;
     default: break;
   }
@@ -153,7 +167,11 @@ function updateFight(pads) {
   world.fighters.forEach((f) => f.sq.update(STEP_SECONDS));
   world.events.forEach(handle);
   world.fighters.forEach((f) => {
-    if (f.state === 'hitstun' && world.freeze === 0 && Math.hypot(f.vx, f.vy) > 1.5 && f.t % 2 === 0) fx.burst(f.x, f.y - 9, '#fff', 2, 30);
+    if (world.freeze > 0) return;
+    if (f.state === 'hitstun' && Math.hypot(f.vx, f.vy) > 1.5 && f.t % 2 === 0) KB.vfx.dot(f.x, f.y - 9, '#ffffff', 3);
+    if (f.state === 'slide' && f.t % 2 === 0) KB.vfx.puff(f.x - f.slideDir * 4, f.y, -f.slideDir, 2);
+    const dashing = f.state === 'attack' && f.moveName === 'dash';
+    if (f.grounded && ((f.state === 'idle' && Math.abs(f.vx) > 1 && f.t % 5 === 0) || (dashing && f.mt % 3 === 0))) KB.vfx.puff(f.x - Math.sign(f.vx) * 4, f.y, -Math.sign(f.vx), 1);
   });
   const last = world.fighters.some((f) => f.stocks === 1 && f.state !== 'dead');
   Kit.music.intensity(last ? 1 : 0);
@@ -189,23 +207,45 @@ function update(dt) {
   else if (mode === 'intro') updateIntro();
   else if (mode === 'fight') updateFight(pads);
   else if (mode === 'over') updateOver(pads);
+  if (world && mode !== 'title' && mode !== 'select') {
+    KB.render.update(world);
+    updateCamera();
+  }
+  KB.vfx.step();
+}
+
+/** Ease the pan of the world toward the middle of the fighters, a little, so that the view follows the fight. */
+function updateCamera() {
+  const live = world.fighters.filter((f) => f.state !== 'dead');
+  const clamp = (v, lim) => Math.max(-lim, Math.min(lim, v));
+  const mx = live.length ? live.reduce((sum, f) => sum + f.x, 0) / live.length : Kit.WIDTH / 2;
+  const my = live.length ? live.reduce((sum, f) => sum + f.y - 9, 0) / live.length : Kit.HEIGHT / 2;
+  cam.px = cam.x;
+  cam.py = cam.y;
+  cam.x += (clamp((Kit.WIDTH / 2 - mx) * 0.22, 14) - cam.x) * 0.07;
+  cam.y += (clamp((Kit.HEIGHT / 2 - my) * 0.18, 9) - cam.y) * 0.07;
 }
 
 function drawFight(alpha) {
   const offset = fx.offset();
+  const camX = Kit.feel.lerp(cam.px, cam.x, alpha);
+  const camY = Kit.feel.lerp(cam.py, cam.y, alpha);
+  KB.render.background(ctx, time, camX, camY);
   ctx.save();
-  ctx.translate(offset[0], offset[1]);
-  KB.render.background(ctx, time);
-  KB.render.stage(ctx, world.stage, world);
-  world.projectiles.forEach((p) => KB.render.projectile(ctx, p, world));
-  world.fighters.forEach((f) => KB.render.fighter(ctx, f, alpha, time));
+  ctx.translate(KB.vfx.snap(camX + offset[0]), KB.vfx.snap(camY + offset[1]));
+  KB.render.stage(ctx, world.stage, world, time);
+  world.projectiles.forEach((p) => KB.render.projectile(ctx, p, world, alpha));
+  world.fighters.forEach((f) => KB.render.fighter(ctx, f, alpha, time, world));
+  KB.vfx.draw(ctx, world.freeze > 0 ? 0 : alpha);
   fx.draw(ctx);
   ctx.restore();
-  KB.render.offscreen(ctx, world);
+  KB.render.offscreen(ctx, world, camX, camY);
   KB.render.hud(ctx, world);
 }
 
 function draw(alpha) {
+  ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
+  ctx.globalAlpha = 1;
   ctx.fillStyle = '#000';
   ctx.fillRect(0, 0, Kit.WIDTH, Kit.HEIGHT);
   if (mode === 'title') {

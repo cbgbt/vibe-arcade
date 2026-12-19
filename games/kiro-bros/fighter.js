@@ -4,7 +4,7 @@
 // test can run a whole fight in Node without a page.
 //
 // A fighter is always in one `state`: idle, jumpsquat, air, attack, landlag,
-// shield, roll, spotdodge, airdodge, hitstun, down, shieldbreak, ledge,
+// shield, slide, roll, spotdodge, airdodge, hitstun, down, shieldbreak, ledge,
 // ledgeclimb or dead. Each state has a function in STATES that reads the input
 // and sets the speed; the shared move() then moves the body against the stage.
 (() => {
@@ -13,6 +13,11 @@
   const HW = P.WIDTH / 2;
   const HIT_GRAVITY = 0.4;          // Part of its gravity that a launched body feels, so that a kill can go up.
   const TECH_WINDOW = 7;            // Frames that a shield press before landing counts as a tech (and as an L-cancel).
+  const SLIDE_WINDOW = 12;          // Frames after a jump out of shield in which holding down starts a slide.
+  const SLIDE_LEN = 22;             // Frames of a slide-dash.
+  const SLIDE_INVULN = 10;          // Frames of it in which nothing hits the fighter.
+  const SLIDE_CANCEL = 14;          // Frame from which a jump, attack or shield cuts it short.
+  const SLIDE_COOLDOWN = 52;        // Frames from its start before the next one: a movement option, not a chain.
   const ATTACK_BUTTONS = ['attack', 'smash', 'special'];
 
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -26,7 +31,7 @@
       invuln: 0, dodgeInv: false, hitstun: 0, move: null, moveName: '', mt: 0, hitLog: {}, helpless: false, noGravity: false,
       runT: 0, crouch: false, downT: 0, dropT: 0, ledge: null, noLedge: 0, dead: 0, respawning: false, lag: 0, lcancel: 0,
       shieldstun: 0, prevX: 0, prevY: 0, flash: 0, tether: null, bounced: false, di: null, inp: null, lastHitBy: -1, landSpeed: 0,
-      wasGrounded: true, hangT: 0, rollDir: 1, canCut: false, climbFrom: null, attackClimb: false, ledgeAttack: false, pendingEvent: null,
+      wasGrounded: true, sjump: 0, slideQueued: false, slideCd: 0, slideDir: 1, slideSpeed: 0, hangT: 0, rollDir: 1, canCut: false, climbFrom: null, attackClimb: false, ledgeAttack: false, pendingEvent: null,
     };
   }
 
@@ -207,9 +212,11 @@
       }
     },
 
-    jumpsquat(f, inp) {
+    jumpsquat(f, inp, w) {
+      if (f.sjump > 0 && inp.y > 0 && f.slideCd <= 0) f.slideQueued = true;
       f.vx = approach(f.vx, 0, P.GROUND_FRICTION);
       if (f.t >= P.JUMPSQUAT) {
+        if (f.slideQueued) { f.slideQueued = false; startSlide(f, w); return; }
         const full = inp.held.jump;
         f.vy = -f.char.stats.jump * (full ? 1 : P.SHORT_HOP_RATIO);
         f.grounded = false;
@@ -227,6 +234,8 @@
         if (Math.abs(next) <= stats.air || Math.abs(next) < Math.abs(f.vx)) f.vx = next;
       }
       f.vx = approach(f.vx, 0, P.AIR_FRICTION);
+      if (f.sjump > 0 && inp.y > 0 && f.slideCd <= 0) f.slideQueued = true;
+      if (f.slideQueued) { f.vy = Math.max(f.vy, 4.2); tryLedge(f, w, inp); return; }
       if (f.canCut && f.t <= P.HOP_WINDOW && !inp.held.jump) {
         f.vy = Math.max(f.vy, -stats.jump * P.SHORT_HOP_RATIO);
         f.canCut = false;
@@ -272,6 +281,19 @@
       }
     },
 
+    slide(f, inp, w) {
+      f.dodgeInv = f.t <= SLIDE_INVULN;
+      if (!f.grounded) { setState(f, 'air'); return; }
+      f.vx = f.slideDir * f.slideSpeed * 0.9 ** f.t;
+      if (f.t >= SLIDE_CANCEL) {
+        if (inp.pressed.jump) { setState(f, 'jumpsquat'); return; }
+        if (inp.held.shield && f.shield > 0) { setState(f, 'shield'); return; }
+        const picked = pickMove(f, inp, w);
+        if (picked && startMove(f, w, picked[0], picked[1])) return;
+      }
+      if (f.t >= SLIDE_LEN) setState(f, 'idle');
+    },
+
     landlag(f) {
       f.vx = approach(f.vx, 0, P.GROUND_FRICTION * 2);
       if (!f.grounded) setState(f, 'air');
@@ -291,7 +313,7 @@
         return;
       }
       if (!f.grounded) { setState(f, 'air'); return; }
-      if (inp.pressed.jump) { setState(f, 'jumpsquat'); return; }
+      if (inp.pressed.jump) { f.sjump = SLIDE_WINDOW; setState(f, 'jumpsquat'); return; }
       if (f.shieldstun > 0) return;
       if (d.yDownEdge) { setState(f, 'spotdodge'); emit(w, 'roll', f); return; }
       if (d.xFlick) { f.rollDir = inp.x; setState(f, 'roll'); emit(w, 'roll', f); return; }
@@ -426,10 +448,30 @@
     f.helpless = false;
     f.fastFall = false;
     f.move = null;
+    if (f.slideQueued) {
+      f.slideQueued = false;
+      startSlide(f, w);
+      return;
+    }
     const cancelled = f.lcancel > 0 && lag > 0;
     f.lag = cancelled ? Math.ceil(lag / 2) : lag;
     if (f.landSpeed > 1) emit(w, 'land', f, { speed: f.landSpeed });
     if (f.lag > 0) setState(f, 'landlag'); else setState(f, 'idle');
+  }
+
+  /** Start the slide-dash of a fighter on the ground: toward the stick, else the way it moves, else the way it faces. */
+  function startSlide(f, w) {
+    const dir = f.inp.x || (Math.abs(f.vx) > 0.5 ? Math.sign(f.vx) : f.face);
+    f.slideDir = dir;
+    f.slideSpeed = clamp(f.char.stats.run * 1.8, 2.8, 3.6);
+    f.slideCd = SLIDE_COOLDOWN;
+    f.sjump = 0;
+    f.face = dir;
+    f.vx = dir * f.slideSpeed;
+    f.vy = 0;
+    f.grounded = true;
+    setState(f, 'slide');
+    emit(w, 'slide', f, { dir });
   }
 
   function tryLedge(f, w, inp) {
@@ -522,6 +564,8 @@
     v.helpless = false;
     v.bounced = false;
     v.fastFall = false;
+    v.slideQueued = false;
+    v.sjump = 0;
     v.lastHitBy = hb.owner;
     v.flash = hitlag + 4;
     v.face = -dir || v.face;
@@ -645,6 +689,8 @@
       f.t += 1;
       if (f.invuln > 0) f.invuln -= 1;
       if (f.noLedge > 0) f.noLedge -= 1;
+      if (f.sjump > 0) f.sjump -= 1;
+      if (f.slideCd > 0) f.slideCd -= 1;
       if (f.dropT > 0) f.dropT -= 1;
       f.lcancel = inp.pressed.shield ? TECH_WINDOW : Math.max(0, f.lcancel - 1);
       if (f.state !== 'shield' && f.shield < P.SHIELD_MAX && f.state !== 'shieldbreak') f.shield = Math.min(P.SHIELD_MAX, f.shield + P.SHIELD_REGEN);
