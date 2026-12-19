@@ -22,7 +22,6 @@ function blockedNotice(game) {
   return notice;
 }
 
-/** Return the Play prompt: the panel map with the main button lit. */
 function playPrompt() {
   const play = document.createElement('p');
   play.className = 'info-play ui-label ui-hint is-big';

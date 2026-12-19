@@ -118,6 +118,48 @@ test('a gamepad button that is held shows as pressed in one step only', () => {
   assert.ok(page.steps.slice(1).every((s) => s.held));
 });
 
+for (const [player, first, alias] of [[1, 'KeyJ', 'Space'], [2, 'Numpad1', 'Enter']]) {
+  test(`P${player}: overlapping main-button keys count as one press`, () => {
+    const page = fakePage();
+    const input = page.Kit.inputs[player - 1];
+    let time = 0;
+    function expectStep(held, pressed) {
+      page.frame(time += STEP * 1000);
+      assert.equal(input.main, held, 'main button held');
+      assert.equal(input.mainPressed, pressed, 'new main-button press');
+    }
+    page.key('keydown', first);
+    expectStep(true, true);
+    page.key('keydown', alias);
+    expectStep(true, false);
+    page.key('keyup', first);
+    expectStep(true, false);
+    page.key('keyup', alias);
+    // A full release and a short tap can both happen before the next step.
+    page.key('keydown', first);
+    page.key('keyup', first);
+    expectStep(false, true);
+    expectStep(false, false);
+  });
+}
+
+test('a keyboard press does not retrigger a held gamepad button', () => {
+  const page = fakePage();
+  const button = { pressed: true };
+  page.pads[0] = { buttons: [button], axes: [0, 0] };
+  page.frame(0);
+  page.key('keydown', 'KeyJ');
+  page.frame(STEP * 1000);
+  button.pressed = false;
+  page.frame(2 * STEP * 1000);
+  page.key('keyup', 'KeyJ');
+  page.frame(3 * STEP * 1000);
+  assert.deepEqual(page.steps, [
+    { pressed: true, held: true }, { pressed: false, held: true },
+    { pressed: false, held: true }, { pressed: false, held: false },
+  ]);
+});
+
 test('the digit keys are the buttons of Player 1', () => {
   const page = fakePage();
   page.frame(1000);
@@ -181,4 +223,22 @@ test('only new mapped input switches hints; both players keep their cabinet cont
   assert.equal(keys.player, 0);
   assert.ok(page.Kit.inputs[1].pressed[2] && !page.Kit.inputs[0].buttons[2]);
   assert.equal(page.Kit.inputs[0].x, -1, 'P1 keyboard stays active alongside the P2 pad');
+});
+
+test('a held gamepad does not take back keyboard hints when a game opens', () => {
+  const menuDocument = { documentElement: { dataset: {} } };
+  const { ArcadeKeys: menu } = load(['kit-keys.js'], { document: menuDocument });
+  menuDocument.defaultView = { ArcadeKeys: menu };
+  const pad = { buttons: [{ pressed: true }], axes: [0, 0] };
+  menu.observePads([pad]);
+  menu.useKeyboard(1);
+  const { ArcadeKeys: game } = load(['kit-keys.js'], { frameElement: { ownerDocument: menuDocument } });
+  game.observePads([pad]);
+  assert.equal(game.player, 1);
+  game.useKeyboard(2);
+  menu.observePads([pad]);
+  assert.equal(menu.player, 2);
+  pad.axes[0] = -1;
+  menu.observePads([pad]);
+  assert.equal(game.player, 0);
 });

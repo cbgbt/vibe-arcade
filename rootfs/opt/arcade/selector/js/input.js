@@ -40,7 +40,7 @@ export function startInput(handlers) {
     let pairHeld = false;
     let pairWithDown = false;
     const pads = navigator.getGamepads();
-    ArcadeKeys.observePads(pads, 0.5);
+    ArcadeKeys.observePads(pads);
     for (const pad of pads) {
       if (!pad) continue;
       const down = {
@@ -107,12 +107,12 @@ export function startInput(handlers) {
     if (event.altKey || event.ctrlKey || event.metaKey) return;
     const key = ArcadeKeys.binding(event.code);
     const command = MENU_KEYS[event.code] || (key && (COMMAND[key.button] || (handlers.anyButton() ? 'a' : null)));
-    if (!command && event.code !== 'Escape' && event.code !== 'F1') return;
+    if (!key && !command && event.code !== 'Escape' && event.code !== 'F1') return;
     event.preventDefault();
     if (!event.repeat) ArcadeKeys.useKeyboard(key?.player || ArcadeKeys.player || 1);
     if (event.code === 'Escape') handlers.escape();
     else if (event.code === 'F1') handlers.settingsKey();
-    else handlers.press(command);
+    else if (command) handlers.press(command);
   });
 
   requestAnimationFrame(readPads);

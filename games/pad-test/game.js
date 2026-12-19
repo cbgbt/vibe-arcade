@@ -1,7 +1,7 @@
 // Gamepad Test: shows what the kiosk reads from each player's control panel,
 // in player order, and checks the sound of the cabinet.
 //
-// Each of the four boxes is one player. The box shows the map of the panel:
+// In cabinet view, each box shows one player’s panel:
 // a button that is down is lit on the map, and the stick shows its
 // direction. Below the map are the index numbers of the buttons that are
 // down, as a game reads them. Use it to find which panel is which player,
@@ -82,7 +82,7 @@ function update(dt) {
   if (rightIn > 0 && (rightIn -= dt) <= 0) Kit.sound.play('speaker', { pan: 1 });
 }
 
-/** Light the physical keys held by this player, in their keyboard positions. */
+/** Show active controls at their primary keyboard positions, including presses from alternative keys. */
 function drawKeys(x, y, player, held, color) {
   const rows = [[null, 12], [14, 13, 15], [2, 3, 4], [0, 1, 5]];
   rows.forEach((row, r) => row.forEach((button, col) => {
@@ -108,7 +108,7 @@ function drawBox(pad, held, player) {
   ctx.fillRect(x + 1, y + 1, BOX_WIDTH - 2, BOX_HEIGHT - 2);
   Kit.text(ctx, `PLAYER ${player}`, x + 6, y + 5, { color: pad || keyboard ? color : QUIET });
   if (keyboard) {
-    Kit.text(ctx, player === 2 ? 'ARROWS + NUMPAD' : 'KEYBOARD', x + BOX_WIDTH - 6, y + 5, { color: '#9aa0bd', align: 'right' });
+    Kit.text(ctx, player === 2 ? 'ARROWS + NUMPAD' : 'QWERTY', x + BOX_WIDTH - 6, y + 5, { color: '#9aa0bd', align: 'right' });
     drawKeys(x, y, player, held, color);
     return;
   }
@@ -152,7 +152,7 @@ function draw() {
   // The title starts right of the top-left corner: the kiosk shows its exit hint there (docs/game-standard.md).
   Kit.text(ctx, 'GAMEPAD TEST', TITLE_X, 5, { color: '#5ab0ff', scale: 2, shadow: '#16335a' });
   Kit.text(ctx, 'PRESS EACH BUTTON.', Kit.WIDTH - 6, 3, { color: '#9aa0bd', align: 'right' });
-  Kit.text(ctx, 'IT LIGHTS ON THE MAP', Kit.WIDTH - 6, 12, { color: '#9aa0bd', align: 'right' });
+  Kit.text(ctx, ArcadeKeys.player ? '8: SONG  9: SPEAKERS' : 'IT LIGHTS ON THE MAP', Kit.WIDTH - 6, 12, { color: '#9aa0bd', align: 'right' });
   for (let player = 1; player <= 4; player++) {
     const input = Kit.inputs[player - 1];
     drawBox(input.pad, input.buttons, player);

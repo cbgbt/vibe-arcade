@@ -21,9 +21,11 @@
     return primary;
   });
 
-  // A launched game and the menu behind it share the hint choice. A page
-  // opened on its own keeps its own choice, initially the cabinet diagrams.
-  const page = globalThis.frameElement?.ownerDocument ?? globalThis.document;
+  // Only the menu detects gamepad edges while a game is open. Its history
+  // includes buttons held through launch, which a new game has never seen.
+  const host = globalThis.frameElement?.ownerDocument;
+  const hosted = Boolean(host?.defaultView?.ArcadeKeys);
+  const page = hosted ? host : globalThis.document;
   const state = page?.documentElement.dataset ?? {};
   const padMasks = [];
 
@@ -33,7 +35,9 @@
 
   /** A fresh button press or stick direction restores cabinet diagrams. A
    * connected or held pad must not switch them back after a keyboard press. */
-  function observePads(pads, deadzone) {
+  function observePads(pads) {
+    if (hosted) return;
+    const deadzone = 0.4;
     for (let i = 0; i < pads.length; i++) {
       const pad = pads[i];
       let mask = 0;
@@ -50,15 +54,19 @@
     }
   }
 
-  /** Key names for a control hint, or null when this player needs a panel. */
+  /** Primary key labels, or null for an unbound control. A single button may also show its laptop alternative. */
   function hint(player, buttons = [], stick) {
     const keys = labels[player - 1];
     if (!keys) return null;
     const dirs = Array.isArray(stick) ? stick.map((d) => stickButtons[d]) : sticks[stick] || (stick ? [stickButtons[stick]] : []);
     const names = [...dirs, ...buttons].map((b) => keys[b]);
-    return names.includes(undefined) ? null : names;
+    if (names.includes(undefined)) return null;
+    const enter = byCode.get('Enter');
+    if (!stick && buttons.length === 1 && player === enter?.player && buttons[0] === enter.button) names.push('Enter');
+    return names;
   }
 
+  // player selects hints only: 0 for the cabinet, 1 or 2 for a keyboard layout.
   globalThis.ArcadeKeys = { binding: (code) => byCode.get(code), hint, useKeyboard, observePads,
     get player() { return Number(state.keyboardPlayer) || 0; } };
 })();

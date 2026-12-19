@@ -62,6 +62,7 @@ to choose a game, **J** to open it, and **Esc** to return to the menu.
 | P1 (left) | W A S D | U I O | J K L | J |
 | P2 (right) | Arrow keys | Numpad 4 5 6 | Numpad 1 2 3 | Numpad 1 or Enter |
 
+Bindings follow physical US-QWERTY positions; printed letters can differ on other layouts.
 Both players can share a keyboard. A mapped key shows keyboard hints; moving
 a stick or pressing a gamepad button brings back the cabinet diagrams.
 

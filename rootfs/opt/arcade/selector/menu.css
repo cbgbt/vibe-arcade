@@ -101,9 +101,12 @@ body.mode-wake { --star-hi: 0.85; --star-lo: 0.15; }
   border-radius: 0.3em; color: var(--c-text); font: inherit; line-height: 1;
 }
 .keyboard-only, arcade-panel[keys] kbd,
-[data-keyboard-player] .cabinet-only, [data-keyboard-player] arcade-panel[keys] svg { display: none; }
+[data-keyboard-player] .cabinet-only,
+[data-keyboard-player="1"] arcade-panel:has(kbd[data-player="1"]) svg,
+[data-keyboard-player="2"] arcade-panel:has(kbd[data-player="2"]) svg { display: none; }
 [data-keyboard-player] .keyboard-only { display: inline-flex; }
-[data-keyboard-player] .ui-hint arcade-panel[keys] { height: auto; aspect-ratio: auto; }
+[data-keyboard-player="1"] .ui-hint arcade-panel:has(kbd[data-player="1"]),
+[data-keyboard-player="2"] .ui-hint arcade-panel:has(kbd[data-player="2"]) { height: auto; aspect-ratio: auto; }
 [data-keyboard-player="1"] kbd[data-player="1"], [data-keyboard-player="2"] kbd[data-player="2"] { display: inline-block; }
 /* A hint that does nothing for the game with the focus. */
 #hints .ui-hint.is-off { opacity: 0.3; }
