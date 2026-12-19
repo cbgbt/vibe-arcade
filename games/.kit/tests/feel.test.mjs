@@ -1,9 +1,25 @@
-// feel.test.mjs: the feel tools of kit-feel.js do what docs/sound-and-feel.md says, step by step.
+// feel.test.mjs: the feel tools of kit-feel.js do what docs/feel.md says, step by step.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { load, STEP } from './load.mjs';
 
+const DOC = readFileSync(new URL('../../../docs/feel.md', import.meta.url), 'utf8');
 const feelOf = () => load(['kit-feel.js']).Kit.feel;
+
+test('docs/feel.md has the numbers of the kit', () => {
+  const { FEEL } = feelOf();
+  const ms = (seconds) => `${Math.round(seconds * 1000)} ms`;
+  const rows = [
+    ['Hitstop', `${ms(FEEL.hitstop.light)}, ${ms(FEEL.hitstop.medium)}, ${ms(FEEL.hitstop.heavy)}; ${ms(FEEL.hitstop.max)} at most`],
+    ['Coyote time', ms(FEEL.coyote)],
+    ['Jump buffer', ms(FEEL.jumpBuffer)],
+    ['Input buffer', ms(FEEL.buffer)],
+    ['Shake', `${FEEL.shake.max} px at most, half gone in ${ms(FEEL.shake.halfLife)}`],
+    ['Flash', `${FEEL.flash.max * 100} % opacity at most, ${FEEL.flash.perSecond} in a second at most`],
+  ];
+  for (const [label, value] of rows) assert.ok(DOC.includes(`| ${label} | ${value} |`), `the document needs the row "| ${label} | ${value} |"`);
+});
 
 test('a light hitstop stops exactly 3 steps', () => {
   const feel = feelOf();

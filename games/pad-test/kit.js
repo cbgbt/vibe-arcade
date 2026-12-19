@@ -4,7 +4,7 @@
 // pixels, a pixel font, the players' input (gamepads, and a keyboard for a
 // test on a computer), the join lobby, the map of the control panel beside a
 // word (Kit.control), small effects, and the fixed-step frame loop.
-// kit-audio.js (Kit.sound, Kit.music) and kit-feel.js (Kit.feel) load before
+// kit-audio.js, kit-feel.js and arcade-keys.js load before
 // this file. The source of the kit is games/.kit/; scripts/sync-kit.sh
 // copies it into each game folder, because a game folder must work alone
 // (docs/game-standard.md). Change the kit in games/.kit/ only.
@@ -57,6 +57,11 @@
 
   // Each glyph is 5 x 7 pixels: seven rows, '#' is a lit pixel.
   const GLYPHS = {
+    '↵': '..... ....# ....# .#..# ##### .#... .....',
+    '↑': '..#.. .###. #.#.# ..#.. ..#.. ..#.. ..#..',
+    '↓': '..#.. ..#.. ..#.. ..#.. #.#.# .###. ..#..',
+    '←': '..... ..#.. .#... ##### .#... ..#.. .....',
+    '→': '..... ..#.. ...#. ##### ...#. ..#.. .....',
     A: '.###. #...# #...# ##### #...# #...# #...#',
     B: '####. #...# #...# ####. #...# #...# ####.',
     C: '.###. #...# #.... #.... #.... #...# .###.',
@@ -190,16 +195,33 @@
     return panel ? panel.colorOf(player) : PLAYER_COLORS[player - 1] || '#ffffff';
   }
 
-  /** Return the width in game pixels of a control: the panel map and its word. */
+  /** Try a single line, then one key per line. Use the diagram if neither fits. */
+  function drawKeyHint(ctx, left, top, scale, color, keys, stick) {
+    if (!keys.length) return true;
+    const width = MAP_WIDTH * scale;
+    const height = MAP_HEIGHT * scale;
+    const labels = keys.map((key) => key === 'Enter' && textWidth(key) > width ? '↵' : key);
+    const joined = labels.join(stick ? '' : '/');
+    const lines = textWidth(joined) <= width ? [joined] : labels;
+    const widest = Math.max(...lines.map((line) => textWidth(line)));
+    const size = Math.min(scale, Math.floor(width / widest), Math.floor(height / (GLYPH_HEIGHT * lines.length)));
+    if (size < 1) return false;
+    lines.forEach((line, i) => {
+      const y = top + (i + 0.5) * height / lines.length - GLYPH_HEIGHT * size / 2;
+      text(ctx, line, left + width / 2, y, { color, scale: size, align: 'center' });
+    });
+    return true;
+  }
+
+  /** Width in game pixels of a control hint and its action word. */
   function controlWidth(options = {}) {
     const { text: word = '', scale = CONTROL_SCALE } = options;
     return MAP_WIDTH * scale + (word ? MAP_GAP * scale + textWidth(word, scale) : 0);
   }
 
   /**
-   * Show a control: the map of the panel with the buttons to press lit, then
-   * the action as a word. The cabinet's buttons have no labels, so a game
-   * never writes a button name (docs/game-standard.md).
+   * Show an action beside its keyboard hint or cabinet diagram. Both use
+   * the same space so switching inputs does not move the action word.
    * `options`: buttons (indexes to light), stick (a direction, a list of
    * directions, 'lr', 'ud' or 'all'), player (1 to 4 for the lit color; leave
    * it out for all players), text (the action), color (of the word), align
@@ -217,7 +239,13 @@
     // A dark plate keeps the map readable on any background.
     ctx.fillStyle = 'rgb(0 0 0 / 55%)';
     ctx.fillRect(left - scale, top - scale, (MAP_WIDTH + 2) * scale, (MAP_HEIGHT + 2) * scale);
-    if (panel) panel.draw(ctx, left, top, { buttons, stick, player, scale });
+    // An all-player action can still have a key when only P1 binds it.
+    const keys = ArcadeKeys.player && !attract
+      ? ArcadeKeys.hint(player || ArcadeKeys.player, buttons, stick) ?? (!player && ArcadeKeys.hint(1, buttons, stick))
+      : null;
+    if ((!keys || !drawKeyHint(ctx, left, top, scale, playerColor(player), keys, stick)) && panel) {
+      panel.draw(ctx, left, top, { buttons, stick, player, scale });
+    }
     if (word) {
       const wordTop = top + Math.floor(((MAP_HEIGHT - GLYPH_HEIGHT) * scale) / 2);
       text(ctx, word, left + (MAP_WIDTH + MAP_GAP) * scale, wordTop, { color, scale, shadow: '#000' });
@@ -238,14 +266,6 @@
   // ------------------------------------------------------------- input
 
   const BUTTON_COUNT = 18;      // Indexes of the "standard" gamepad mapping: 0 to 17.
-  // The keyboard is for a test on a computer. Player 1: the arrows, Space
-  // for button 0, and the digit keys for the button of the same index.
-  // Player 2: W, A, S, D and F for button 0, G for button 1.
-  const KEYBOARD = [
-    { ArrowUp: 12, ArrowDown: 13, ArrowLeft: 14, ArrowRight: 15, Space: 0,
-      Digit0: 0, Digit1: 1, Digit2: 2, Digit3: 3, Digit4: 4, Digit5: 5, Digit8: 8, Digit9: 9 },
-    { KeyW: 12, KeyS: 13, KeyA: 14, KeyD: 15, KeyF: 0, KeyG: 1 },
-  ];
   const keysDown = new Set();
 
   /**
@@ -266,26 +286,26 @@
   const wasDown = inputs.map(() => new Array(BUTTON_COUNT).fill(false));
 
   addEventListener('keydown', (event) => {
-    if (event.code.startsWith('Arrow') || event.code === 'Space') event.preventDefault();
+    const key = ArcadeKeys.binding(event.code);
+    if (!key || attract || event.altKey || event.ctrlKey || event.metaKey) return;
+    event.preventDefault();
     Kit.sound.unlock();
     if (event.repeat || keysDown.has(event.code)) return;
+    ArcadeKeys.useKeyboard(key.player);
+    const player = key.player - 1;
+    if (!buttonDown(player, key.button)) wentDown[player][key.button] = true;
     keysDown.add(event.code);
-    KEYBOARD.forEach((keys, player) => {
-      if (keys[event.code] !== undefined) wentDown[player][keys[event.code]] = true;
-    });
   });
   addEventListener('keyup', (event) => keysDown.delete(event.code));
+  addEventListener('blur', () => keysDown.clear());
 
-  /** Return true when button `index` of `pad` is down. */
-  function padButton(pad, index) {
-    return Boolean(pad && pad.buttons[index] && pad.buttons[index].pressed);
-  }
-
-  /** Return true when player `player` holds button `index` on the keyboard. */
-  function keyButton(player, index) {
-    const keys = KEYBOARD[player];
-    if (!keys) return false;
-    for (const code in keys) if (keys[code] === index && keysDown.has(code)) return true;
+  /** A player's button stays down until its gamepad button and all bound keys are up. */
+  function buttonDown(player, index) {
+    if (inputs[player].pad?.buttons[index]?.pressed) return true;
+    for (const code of keysDown) {
+      const key = ArcadeKeys.binding(code);
+      if (key.player === player + 1 && key.button === index) return true;
+    }
     return false;
   }
 
@@ -296,12 +316,12 @@
    */
   function sample() {
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+    if (!attract) ArcadeKeys.observePads(pads);
     let any = false;
     for (let player = 0; player < MAX_PLAYERS; player++) {
-      const pad = pads[player] || null;
-      inputs[player].pad = pad;
+      inputs[player].pad = pads[player] || null;
       for (let index = 0; index < BUTTON_COUNT; index++) {
-        const down = padButton(pad, index) || keyButton(player, index);
+        const down = buttonDown(player, index);
         if (down && !wasDown[player][index]) wentDown[player][index] = true;
         wasDown[player][index] = down;
         any = any || wentDown[player][index];
@@ -368,7 +388,7 @@
 
   /**
    * Draw the lobby on the ready screen at row `y`: one slot for each player
-   * in the player's color, with the map that shows the button that joins,
+   * in the player's color, with its join control,
    * and the time until the start, on a dark plate that keeps it readable on
    * any background. The lobby is 62 pixels high; the plate is 2 pixels
    * larger on each side.

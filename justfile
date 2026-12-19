@@ -22,6 +22,7 @@ card-games device:
 
 # Examine each game in games/ against docs/game-standard.md, and test the game kit.
 check:
+    cmp games/.kit/arcade-keys.js rootfs/opt/arcade/selector/arcade-keys.js
     scripts/check-games.py
     for f in games/.kit/*.js games/*/*.js; do node --check "$f"; done
     node --test games/.kit/tests/*.test.mjs games/*/tests/*.test.mjs
@@ -37,7 +38,7 @@ check-slow:
 kit:
     scripts/sync-kit.sh
 
-# Measure the songs and effects of each game against docs/sound-and-feel.md, for example: just measure-audio pad-test
+# Measure the songs and effects of each game against docs/sound.md, for example: just measure-audio pad-test
 measure-audio *args:
     node scripts/measure-audio.mjs {{args}}
 

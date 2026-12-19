@@ -2,19 +2,17 @@
 //
 // Each player has the stick and five buttons: attack (0), special (1), jump
 // (2), shield (3) and smash (4), the first five buttons of the cabinet's
-// panel. The kit already reads the gamepads and a keyboard for tests; this
-// file adds the extra keys that a fighter needs on a keyboard:
-//   Player 1: arrows, then . / , M N for buttons 0 to 4 (Space is button 0 too).
-//   Player 2: W A S D, then F G H R T for buttons 0 to 4.
-// Up (Player 1) and W (Player 2) also press jump, and still hold the stick up
-// for aimed moves (up special, up air). Press again in the air to double jump.
-// The cabinet never shows these keys; the game shows the panel map.
+// panel. The kit reads the gamepads and the shared two-player keyboard
+// layout (docs/feel.md#input): P1 J K U I O, P2 Numpad 1 2 4 5 6. This file
+// adds one key each, W (Player 1) and Up (Player 2), that also press jump
+// and still hold the stick up for aimed moves (up special, up air). Press
+// again in the air to double jump.
 (() => {
   const KB = (globalThis.KB = globalThis.KB || {});
   const ACTIONS = ['attack', 'special', 'jump', 'shield', 'smash'];
   const EXTRA_KEYS = [
-    { Period: 0, Slash: 1, Comma: 2, ArrowUp: 2, KeyM: 3, KeyN: 4 },
-    { KeyF: 0, KeyG: 1, KeyH: 2, KeyW: 2, KeyR: 3, KeyT: 4 },
+    { KeyW: 2 },
+    { ArrowUp: 2 },
   ];
   const down = new Set();
   const latched = new Set();     // Keys pressed since the last step, so that a tap shorter than a step still counts.

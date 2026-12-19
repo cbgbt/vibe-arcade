@@ -1,15 +1,4 @@
-// smoke-games.mjs: open each game in Chromium and in Firefox, join by keyboard, and see that the round starts.
-//
-// Use: node scripts/smoke-games.mjs [--browser chromium|firefox] [GAME ...]   (or: just smoke)
-//
-// The script starts the kiosk's web server (rootfs/opt/arcade/bin/arcade-server)
-// on a free port, opens /games/<game>/ in each browser, presses Space (the
-// main button of Player 1) to join, and waits for the round: the game's
-// `mode` must reach its round mode in time. It fails on a page error, an
-// error in the console, or a kit sound that turned itself off. Gamepad Test
-// has no round: its sound check must start the reference song. It needs
-// Playwright with Chromium and Firefox (scripts/browser.mjs), so it is not
-// part of `just check`.
+// Usage: node scripts/smoke-games.mjs [--browser chromium|firefox] [GAME ...]
 import { spawn } from 'node:child_process';
 import { mkdtempSync, existsSync, readdirSync } from 'node:fs';
 import { createServer } from 'node:net';
@@ -17,11 +6,12 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CHROMIUM_ARGS, loadPlaywright } from './browser.mjs';
+import { checkMenu, collectPageErrors } from './smoke-menu.mjs';
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..');
 const ROUND_MODES = { 'moon-volley': ['rally', 'point'], 'rooftop-dash': ['run'], 'paint-panic': ['play'], 'kiro-bros': ['fight'] };
-// Keys that get a game from its first screen to the round; Space (Player 1's main button) when a game is not here.
-const JOIN_KEYS = { 'kiro-bros': ['Space', 'Space', 'KeyF'] };   // Title, Player 1 picks, Player 2 picks.
+// Games with their own title and select screens instead of the kit lobby: the keys that reach the round.
+const JOIN_KEYS = { 'kiro-bros': ['KeyJ', 'KeyJ', 'Numpad1'] };   // Title, Player 1 picks, Player 2 picks.
 const ROUND_TIMEOUT = 15000;    // ms from the join to the round: the lobby (3 s) and the count.
 const args = process.argv.slice(2);
 const browserArg = args.indexOf('--browser');
@@ -59,11 +49,18 @@ const playwright = await loadPlaywright('smoke');
 let failures = 0;
 for (const name of browsers) {
   const browser = await playwright[name].launch(name === 'chromium' ? { args: CHROMIUM_ARGS } : {});
+  if (!only.length) {
+    try {
+      await checkMenu(browser, base);
+      console.log(`${name.padEnd(8)} menu           ok   keyboard and cabinet controls`);
+    } catch (error) {
+      console.error(`${name.padEnd(8)} menu           FAIL  ${error.message}`);
+      failures++;
+    }
+  }
   for (const game of games) {
     const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
-    const errors = [];
-    page.on('pageerror', (error) => errors.push(`page error: ${error.message}`));
-    page.on('console', (message) => { if (message.type() === 'error') errors.push(`console: ${message.text()}`); });
+    const errors = collectPageErrors(page);
     const cached = [];   // Scripts that a browser may keep and serve stale after an edit (a stale render.js with a new game.js froze Kiro Bros).
     page.on('response', (res) => {
       if (res.url().endsWith('.js') && !/no-store/.test(res.headers()['cache-control'] || '')) cached.push(res.url());
@@ -72,9 +69,18 @@ for (const name of browsers) {
     await page.waitForTimeout(800);
     let result;
     if (ROUND_MODES[game]) {
-      for (const key of JOIN_KEYS[game] || ['Space']) {
-        await page.keyboard.press(key);
-        await page.waitForTimeout(150);
+      if (JOIN_KEYS[game]) {
+        for (const key of JOIN_KEYS[game]) {
+          await page.keyboard.press(key);
+          await page.waitForTimeout(150);
+        }
+      } else {
+        await page.keyboard.press('KeyJ');
+        await page.waitForFunction(() => lobby.joined[0] && !lobby.joined[1], null, { timeout: 1500 })
+          .catch(() => errors.push('J did not join P1 alone'));
+        await page.keyboard.press('Numpad1');
+        await page.waitForFunction(() => lobby.joined[0] && lobby.joined[1], null, { timeout: 1500 })
+          .catch(() => errors.push('Numpad 1 did not join P2'));
       }
       const started = Date.now();
       let mode = null;
@@ -103,5 +109,5 @@ for (const name of browsers) {
   await browser.close();
 }
 server.kill();
-console.log(failures ? `\n${failures} games failed.` : '\nAll games passed.');
+console.log(failures ? `\n${failures} smoke checks failed.` : '\nAll games passed.');
 process.exit(failures ? 1 : 0);

@@ -25,7 +25,7 @@
 // attack and inflection on purpose.
 //
 // The effects use the same voices and keep to F# minor where they have a
-// pitch. docs/sound-and-feel.md tells the format, the level classes and the
+// pitch. docs/sound.md tells the format, the level classes and the
 // targets; scripts/measure-audio.mjs measures each of them.
 
 (() => {

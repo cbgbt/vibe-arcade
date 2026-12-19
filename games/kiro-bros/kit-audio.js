@@ -3,7 +3,7 @@
 // It has four parts:
 // - The mixer: an effects bus and a music bus go into a master bus, then a
 //   high-pass filter for small speakers and a limiter. The gains are fixed
-//   (docs/sound-and-feel.md, "Gain structure").
+//   (docs/sound.md, "Gain structure").
 // - Chip voices: pulse waves (12.5, 25 and 50 % duty), a stepped triangle,
 //   white noise and periodic ("metal") noise, with volume envelopes, slides,
 //   arpeggios and vibrato.
@@ -23,7 +23,7 @@
   // ----------------------------------------------------------- the standard
 
   /**
-   * The numbers of the sound standard. docs/sound-and-feel.md shows the same
+   * The numbers of the sound standard. docs/sound.md shows the same
    * numbers, and a test compares the two. Loudness is in LUFS: K-weighted,
    * of the mono sum (ITU-R BS.1770). Peaks are true peaks in dBFS.
    */

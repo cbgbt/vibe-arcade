@@ -6,7 +6,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { load } from './load.mjs';
 
-const DOC = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'docs', 'sound-and-feel.md'), 'utf8');
+const DOC = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'docs', 'sound.md'), 'utf8');
 const soundOf = () => load(['kit-audio.js']).Kit.sound;
 
 /** A small valid song; `change` replaces parts of it. */
@@ -98,10 +98,9 @@ test('the game sound files are valid', () => {
   }
 });
 
-test('docs/sound-and-feel.md has the numbers of the kit', () => {
-  const { Kit } = load(['kit-audio.js', 'kit-feel.js']);
+test('docs/sound.md has the numbers of the kit', () => {
+  const { Kit } = load(['kit-audio.js']);
   const { STANDARD } = Kit.sound;
-  const { FEEL } = Kit.feel;
   const ms = (seconds) => `${Math.round(seconds * 1000)} ms`;
   const rows = [
     ['Music loudness', `${STANDARD.music.loudness} LUFS ± ${STANDARD.music.tolerance} LU`],
@@ -121,12 +120,6 @@ test('docs/sound-and-feel.md has the numbers of the kit', () => {
     ['Sub-bass', `${STANDARD.music.subBass} dB or lower`],
     ['Song loop', `${STANDARD.loop.min} to ${STANDARD.loop.max} s`],
     ['Channels in a song', `${STANDARD.maxChannels} or fewer`],
-    ['Hitstop', `${ms(FEEL.hitstop.light)}, ${ms(FEEL.hitstop.medium)}, ${ms(FEEL.hitstop.heavy)}; ${ms(FEEL.hitstop.max)} at most`],
-    ['Coyote time', ms(FEEL.coyote)],
-    ['Jump buffer', ms(FEEL.jumpBuffer)],
-    ['Input buffer', ms(FEEL.buffer)],
-    ['Shake', `${FEEL.shake.max} px at most, half gone in ${ms(FEEL.shake.halfLife)}`],
-    ['Flash', `${FEEL.flash.max * 100} % opacity at most, ${FEEL.flash.perSecond} in a second at most`],
   ];
   for (const [name, level] of Object.entries(STANDARD.classes)) {
     rows.push([`\`${name}\``, `${level.loudness} LUFS | ${level.priority} | ${level.limit} | ${level.duck} dB`]);

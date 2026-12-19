@@ -1,5 +1,5 @@
 // sound.js: the songs and effects of Moon Volley, as data for Kit.sound.define().
-// docs/sound-and-feel.md tells the format, the level classes and the targets;
+// docs/sound.md tells the format, the level classes and the targets;
 // scripts/measure-audio.mjs measures each of them.
 //
 // The music is the lounge of the cabinet: a laid-back groove in F major at

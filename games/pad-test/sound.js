@@ -4,7 +4,7 @@
 // speaker, a short reference song at the music level ('check'), and a song
 // that uses each part of the song format ('groove': tables, a synth bass, a
 // pump, an echo, legato, chords, steps inside a row, swing, a triplet bar,
-// a fill and a key change). They are the reference of docs/sound-and-feel.md:
+// a fill and a key change). They are the reference of docs/sound.md:
 // each one is at the target of its class, and scripts/measure-audio.mjs
 // measures them.
 /**

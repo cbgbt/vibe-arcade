@@ -125,7 +125,7 @@ export function createAdmin(kiosk) {
   /** Do one command from a gamepad or the keyboard. `player` is the gamepad's player index. */
   function press(name, player) {
     if (assigning) {
-      if (name === 'a') assignPick(player + 1);
+      if (name === 'a' && player !== undefined) assignPick(player + 1);
       else if (name === 'b') { assigning = false; play('back'); note('Player order not changed.'); }
       return;
     }
