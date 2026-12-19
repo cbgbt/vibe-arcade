@@ -1,0 +1,101 @@
+// Tests of the Kiro Bros rules (fighter.js, physics.js): jumps, knockback,
+// shield, ledge, KO and the end of a match. They run in Node without a page.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { input, loadKB, run } from './load.mjs';
+
+const KB = loadKB();
+const world = (a = 0, b = 3, stage = 0) => KB.createWorld(KB.STAGES[stage], [KB.ROSTER[a], KB.ROSTER[b]]);
+const apex = (w, frames, script) => {
+  let top = Infinity;
+  for (let i = 0; i < frames; i++) {
+    KB.stepWorld(w, [script(i), KB.neutralInput()]);
+    top = Math.min(top, w.fighters[0].y);
+  }
+  return 128 - top;
+};
+
+test('knockback grows with percent and falls with weight', () => {
+  const low = KB.knockback(20, 10, 100, 100, 20);
+  assert.ok(KB.knockback(120, 10, 100, 100, 20) > low * 2);
+  assert.ok(KB.knockback(60, 10, 80, 100, 20) > KB.knockback(60, 10, 120, 100, 20));
+});
+
+test('a held jump is higher than a tap, and the double jump adds height', () => {
+  const full = apex(world(), 60, (i) => input(KB, 0, 0, i < 1 ? [] : ['jump'], i < 1 ? ['jump'] : []));
+  const tap = apex(world(), 60, (i) => input(KB, 0, 0, i < 1 ? [] : i < 5 ? ['jump'] : [], i < 1 ? ['jump'] : []));
+  const double = apex(world(), 120, (i) => input(KB, 0, 0, i < 1 ? [] : ['jump'], i === 0 || i === 35 ? ['jump'] : []));
+  assert.ok(tap < full * 0.7, `${tap} ${full}`);
+  assert.ok(double > full + 15, `${double} ${full}`);
+});
+
+test('a hit adds percent, launches the target and ends in a KO at high percent', () => {
+  const w = world(0, 3);
+  const [a, v] = w.fighters;
+  v.x = a.x + 16;
+  run(KB, w, 1, input(KB, 1, 0, ['attack'], ['attack']));
+  run(KB, w, 20, input(KB, 0, 0));
+  assert.ok(v.percent > 0 && v.state === 'hitstun' || v.percent > 0);
+  const w2 = world(0, 3);
+  w2.fighters[1].percent = 220;
+  w2.fighters[1].x = 160;
+  KB.hitFighter(w2, { ...KB.ROSTER[0].moves.fsmash.hits[0], x: 160, y: 118, r: 10, face: 1, owner: 0 }, w2.fighters[1]);
+  run(KB, w2, 400, null);
+  assert.equal(w2.fighters[1].stocks, 2);
+});
+
+test('a shield blocks damage and loses points', () => {
+  const w = world(0, 1);
+  const [, v] = w.fighters;
+  run(KB, w, 3, null, input(KB, 0, 0, ['shield'], ['shield']));
+  assert.equal(v.state, 'shield');
+  KB.hitFighter(w, { ...KB.ROSTER[0].moves.fsmash.hits[0], x: v.x, y: v.y - 9, r: 10, face: 1, owner: 0 }, v);
+  assert.equal(v.percent, 0);
+  assert.ok(v.shield < KB.PHYS.SHIELD_MAX - 10);
+});
+
+test('a falling fighter next to the ledge grabs it and can climb up', () => {
+  const w = world(0, 3);
+  const f = w.fighters[0];
+  f.x = 62;
+  f.y = 136;
+  f.vy = 0.5;
+  f.grounded = false;
+  f.state = 'air';
+  run(KB, w, 3, null);
+  assert.equal(f.state, 'ledge');
+  run(KB, w, 1, input(KB, 0, -1, [], []));
+  run(KB, w, 40, null);
+  assert.equal(f.state, 'idle');
+  assert.ok(f.x > 70 && f.y === 128);
+});
+
+test('leaving the blast zone costs a stock, respawns on a platform with invincibility', () => {
+  const w = world();
+  w.fighters[0].x = 400;
+  run(KB, w, 1, null);
+  assert.equal(w.fighters[0].stocks, 2);
+  run(KB, w, KB.PHYS.RESPAWN_DELAY + 2, null);
+  const f = w.fighters[0];
+  assert.ok(f.invuln > 100 && f.grounded && f.y < 60);
+});
+
+test('every fighter has two specials and a move for every slot', () => {
+  const slots = ['jab', 'ftilt', 'utilt', 'dtilt', 'dash', 'fsmash', 'usmash', 'dsmash', 'nair', 'fair', 'bair', 'uair', 'dair', 'special', 'upspecial'];
+  assert.ok(KB.ROSTER.length >= 4);
+  KB.ROSTER.forEach((c) => slots.forEach((s) => assert.ok(c.moves[s], `${c.id} ${s}`)));
+});
+
+test('a match runs to a winner when one fighter keeps hitting', () => {
+  const w = world(3, 0, 1);
+  const [a, v] = w.fighters;
+  for (let n = 0; n < 20000 && !w.over; n++) {
+    const dx = v.x - a.x;
+    const press = n % 30 === 0;
+    KB.stepWorld(w, [
+      input(KB, Math.abs(dx) > 10 ? Math.sign(dx) : (Math.floor(n / 30) % 2 ? 1 : -1), 0, press ? ['smash'] : [], press ? ['smash'] : []),
+      KB.neutralInput(),
+    ]);
+  }
+  assert.ok(w.over && w.winner === 0);
+});

@@ -19,7 +19,9 @@ import { fileURLToPath } from 'node:url';
 import { CHROMIUM_ARGS, loadPlaywright } from './browser.mjs';
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..');
-const ROUND_MODES = { 'moon-volley': ['rally', 'point'], 'rooftop-dash': ['run'], 'paint-panic': ['play'] };
+const ROUND_MODES = { 'moon-volley': ['rally', 'point'], 'rooftop-dash': ['run'], 'paint-panic': ['play'], 'kiro-bros': ['fight'] };
+// Keys that get a game from its first screen to the round; Space (Player 1's main button) when a game is not here.
+const JOIN_KEYS = { 'kiro-bros': ['Space', 'Space', 'KeyF'] };   // Title, Player 1 picks, Player 2 picks.
 const ROUND_TIMEOUT = 15000;    // ms from the join to the round: the lobby (3 s) and the count.
 const args = process.argv.slice(2);
 const browserArg = args.indexOf('--browser');
@@ -66,7 +68,10 @@ for (const name of browsers) {
     await page.waitForTimeout(800);
     let result;
     if (ROUND_MODES[game]) {
-      await page.keyboard.press('Space');
+      for (const key of JOIN_KEYS[game] || ['Space']) {
+        await page.keyboard.press(key);
+        await page.waitForTimeout(150);
+      }
       const started = Date.now();
       let mode = null;
       while (Date.now() - started < ROUND_TIMEOUT) {
