@@ -263,7 +263,7 @@
   function animOf(f) {
     let a = anims.get(f);
     if (!a) {
-      a = { phase: Math.random() * 6, run: 0, sx: 1, sy: 1, lean: 0, turn: f.face, rot: 0, spin: 0, kind: 'stand', drop: 0, trail: [] };
+      a = { phase: Math.random() * 6, run: 0, sx: 1, sy: 1, lean: 0, turn: f.face, rot: 0, spin: 0, kind: 'stand', drop: 0, trail: [], dx: 0, dy: 0, limbs: null, limbsPrev: null, sw: [[], []], pose: null };
       anims.set(f, a);
     }
     return a;
@@ -281,6 +281,11 @@
       let ease = 0.3;
       let rot = 0;
       let drop = 0;
+      let tdx = 0;
+      let tdy = 0;
+      let ghost = false;
+      a.limbsPrev = a.limbs;
+      a.pose = null;
       const moving = f.grounded && f.state === 'idle' && Math.abs(f.vx) > 0.3;
       if (moving) {
         a.run += Math.abs(f.vx) * 0.16;
@@ -304,12 +309,17 @@
           break;
         case 'landlag': tsx = 1.16; tsy = 0.8; ease = 0.5; break;
         case 'attack': {
-          const hits = f.move ? f.move.hits : [];
-          const from = Math.min(...hits.map((h) => h.from), f.move ? f.move.len : 0);
-          const to = Math.max(...hits.map((h) => h.to), 0);
-          if (f.mt < from) { tsx = 1.08; tsy = 0.88; lean = -2.5; ease = 0.4; kind = 'run1'; }
-          else if (f.mt <= to) { tsx = 1.14; tsy = 0.94; lean = 3.5; ease = 0.6; kind = 'run0'; }
-          else { tsx = 1; tsy = 1; lean = 1; ease = 0.2; }
+          const p = KB.anim.pose(f);
+          if (p) {
+            a.pose = p;
+            ({ sx: tsx, sy: tsy, lean } = p.body);
+            tdx = p.body.dx;
+            tdy = p.body.dy;
+            rot = p.body.rot % (Math.PI * 2);
+            kind = f.mt < p.from ? 'run1' : 'run0';
+            ease = 0.7;
+            if (p.row.ghost) ghost = true;
+          }
           break;
         }
         case 'shield': tsx = 1.04; tsy = 0.9; break;
@@ -330,12 +340,16 @@
       if (f.state !== 'hitstun') a.spin = 0;
       a.sx += (tsx - a.sx) * ease;
       a.sy += (tsy - a.sy) * ease;
-      a.lean += (lean - a.lean) * 0.3;
-      a.rot += (rot - a.rot) * (f.state === 'hitstun' ? 1 : 0.5);
+      a.lean += (lean - a.lean) * (f.state === 'attack' ? 0.7 : 0.3);
+      a.rot = f.state === 'attack' ? rot : a.rot + (rot - a.rot) * (f.state === 'hitstun' ? 1 : 0.5);
+      a.dx += (tdx - a.dx) * 0.7;
+      a.dy += (tdy - a.dy) * 0.7;
+      a.limbs = a.pose ? a.pose.limbs : null;
+      trackSwoosh(f, a);
       a.turn += (f.face - a.turn) * 0.4;
       if (Math.abs(f.face - a.turn) < 0.05) a.turn = f.face;
       a.kind = kind;
-      if (f.state === 'slide') { a.trail.unshift({ x: f.x, y: f.y, sx: a.sx, sy: a.sy, lean: a.lean, turn: a.turn, kind }); if (a.trail.length > 5) a.trail.pop(); }
+      if (f.state === 'slide' || ghost) { a.trail.unshift({ x: f.x, y: f.y, sx: a.sx, sy: a.sy, lean: a.lean, turn: a.turn, kind }); if (a.trail.length > 5) a.trail.pop(); }
       else if (a.trail.length) a.trail.pop();
       a.drop = drop;
     });
@@ -361,6 +375,254 @@
       const t = (i / n) * Math.PI * 2;
       ctx.fillRect(snap(cx + Math.cos(t) * r), snap(cy + Math.sin(t) * r), 1, 1);
     }
+  }
+
+  // ------------------------------------------------------------- limbs, weapons, swooshes
+
+  const STYLES = {
+    ghosty: (p) => ({ fill: p.W, shade: p.S, line: p.O, width: 3.4, hand: 'blob', glove: p.W, swoosh: '#e8dcff' }),
+    spec: (p) => ({ fill: p.W, shade: p.B, line: p.O, width: 2.2, hand: 'glove', glove: '#ffffff', swoosh: '#9fd0ff' }),
+    hook: (p) => ({ fill: p.T, shade: p.D, line: p.O, width: 2.6, hand: 'claw', glove: p.T, swoosh: '#7afff2' }),
+    conductor: (p) => ({ fill: p.K, shade: '#b58cff', line: p.O, width: 2.6, hand: 'glove', glove: p.W, swoosh: '#ffcf3f' }),
+  };
+  const style = (f, sprite) => STYLES[f.char.id](f.alt ? sprite.alt : sprite.palette);
+
+  /** Draw a thick line of square dots from (x0, y0) to (x1, y1). */
+  function dotLine(ctx, x0, y0, x1, y1, w, color) {
+    ctx.fillStyle = color;
+    const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) * 2));
+    for (let i = 0; i <= n; i++) {
+      const t = i / n;
+      ctx.fillRect(snap(x0 + (x1 - x0) * t - w / 2), snap(y0 + (y1 - y0) * t - w / 2), w, w);
+    }
+  }
+
+  /** Return the limbs of the fighter between the last step and this one. */
+  function limbsAt(a, alpha) {
+    const cur = a.limbs;
+    const prev = a.limbsPrev;
+    if (!prev || prev.length !== cur.length || alpha >= 1) return cur;
+    return cur.map((l, i) => {
+      const p = prev[i];
+      const out = { ...l };
+      ['ox', 'oy', 'tx', 'ty', 'hx', 'hy', 'ext'].forEach((k) => { out[k] = p[k] + (l[k] - p[k]) * alpha; });
+      return out;
+    });
+  }
+
+  function drawLimbs(ctx, f, a, x, y, alpha, st) {
+    const bx = x + a.dx + a.lean * 0.1;
+    const by = y + a.dy;
+    limbsAt(a, alpha).forEach((l) => {
+      if (l.ext < 0.05) return;
+      const lean = (a.lean * -l.oy) / SPRITE_H;
+      const sx = bx + l.ox + lean;
+      const sy = by + l.oy;
+      const hx = bx + l.hx + lean * 0.6;
+      const hy = by + l.hy;
+      const tx = bx + l.tx + lean * 0.6;
+      const ty = by + l.ty;
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, l.ext * 1.4);
+      const dx = hx - sx;
+      const dy = hy - sy;
+      const len = Math.hypot(dx, dy) || 1;
+      let nx = -dy / len;
+      let ny = dx / len;
+      if (ny < 0 || (Math.abs(ny) < 0.3 && nx * f.face > 0)) { nx = -nx; ny = -ny; }
+      const bend = l.spin ? 0 : Math.max(0, 1 - len / 15) * 3.2;
+      const ex = (sx + hx) / 2 + nx * bend;
+      const ey = (sy + hy) / 2 + ny * bend;
+      const w = l.kind === 'leg' ? st.width + 0.8 : st.width;
+      dotLine(ctx, sx, sy, ex, ey, w + 1.4, st.line);
+      dotLine(ctx, ex, ey, hx, hy, w + 1.4, st.line);
+      dotLine(ctx, sx, sy, ex, ey, w, st.fill);
+      dotLine(ctx, ex, ey, hx, hy, w, st.fill);
+      dotLine(ctx, sx, sy + 0.6, ex, ey + 0.6, Math.max(1, w * 0.35), st.shade);
+      dotLine(ctx, ex, ey + 0.6, hx, hy + 0.6, Math.max(1, w * 0.35), st.shade);
+      if (l.kind === 'leg') {
+        ctx.fillStyle = st.line;
+        ctx.fillRect(snap(hx - 2.4), snap(hy - 1.6), 5, 3.4);
+        ctx.fillStyle = st.shade;
+        ctx.fillRect(snap(hx - 1.6), snap(hy - 1), 3.6, 1.6);
+      } else {
+        if (l.weapon) drawWeapon(ctx, f.char.id, hx, hy, tx, ty, st);
+        drawHand(ctx, st, hx, hy, tx - sx, ty - sy);
+      }
+      ctx.restore();
+    });
+  }
+
+  function drawHand(ctx, st, x, y, dx, dy) {
+    const len = Math.hypot(dx, dy) || 1;
+    const ux = dx / len;
+    const uy = dy / len;
+    ctx.fillStyle = st.line;
+    ctx.fillRect(snap(x - 2.3), snap(y - 2.3), 4.6, 4.6);
+    ctx.fillStyle = st.glove;
+    ctx.fillRect(snap(x - 1.6), snap(y - 1.6), 3.2, 3.2);
+    if (st.hand === 'claw') {
+      [[2.6, 0], [3.8, 1.4], [3.2, 3]].forEach(([along, side]) => {
+        ctx.fillStyle = '#0b6b5e';
+        ctx.fillRect(snap(x + ux * along - uy * side - 1.3), snap(y + uy * along + ux * side - 1.3), 2.6, 2.6);
+        ctx.fillStyle = '#d9dce6';
+        ctx.fillRect(snap(x + ux * along - uy * side - 0.7), snap(y + uy * along + ux * side - 0.7), 1.4, 1.4);
+      });
+    } else {
+      ctx.fillStyle = '#ffffff';
+      ctx.globalAlpha *= 0.6;
+      ctx.fillRect(snap(x - 1.2), snap(y - 1.2), 1, 1);
+      ctx.globalAlpha /= 0.6;
+    }
+  }
+
+  function drawWeapon(ctx, id, hx, hy, tx, ty, st) {
+    const len = Math.hypot(tx - hx, ty - hy) || 1;
+    const ux = (tx - hx) / len;
+    const uy = (ty - hy) / len;
+    if (id === 'spec') {
+      dotLine(ctx, hx - ux * 2, hy - uy * 2, tx, ty, 3, '#7a5a10');
+      dotLine(ctx, hx - ux * 2, hy - uy * 2, tx - ux * 2.5, ty - uy * 2.5, 1.8, '#ffd24a');
+      dotLine(ctx, tx - ux * 2.5, ty - uy * 2.5, tx - ux * 0.8, ty - uy * 0.8, 1.8, '#f2c28b');
+      dotLine(ctx, tx - ux * 0.8, ty - uy * 0.8, tx, ty, 1.4, '#2a2a3a');
+      dotLine(ctx, hx - ux * 3.4, hy - uy * 3.4, hx - ux * 2.4, hy - uy * 2.4, 2.2, '#ff8fd0');
+    } else {
+      dotLine(ctx, hx, hy, tx, ty, 2.2, '#2a0f4a');
+      dotLine(ctx, hx, hy, tx, ty, 1.1, '#f7f2ff');
+      ctx.fillStyle = '#2a0f4a';
+      ctx.fillRect(snap(tx - 1.6), snap(ty - 1.6), 3.2, 3.2);
+      ctx.fillStyle = '#ffcf3f';
+      ctx.fillRect(snap(tx - 1), snap(ty - 1), 2, 2);
+    }
+  }
+
+  /** Remember where the limbs' tips and bases were in the last steps of a strike, for the swoosh. */
+  function trackSwoosh(f, a) {
+    const p = a.pose;
+    a.sw.forEach((list, i) => {
+      const l0 = p && p.limbs[i];
+      const live = l0 && !l0.spin && l0.ext > 0.6 && f.mt >= p.strike && f.mt <= l0.to + 4;
+      if (live) {
+        [-2 / 3, -1 / 3, 0].forEach((back) => {
+          const l = KB.anim.pose({ ...f, mt: Math.max(0, f.mt + back) }).limbs[i];
+          const ix = l.weapon ? l.hx : l.ox + (l.tx - l.ox) * 0.45;
+          const iy = l.weapon ? l.hy : l.oy + (l.ty - l.oy) * 0.45;
+          list.unshift({ tx: f.x + l.tx, ty: f.y + l.ty, ix: f.x + ix, iy: f.y + iy });
+        });
+      } else if (list.length) { list.pop(); list.pop(); list.pop(); }
+      while (list.length > 15) list.pop();
+    });
+  }
+
+  /** Draw the crescents that the limbs of a strike left behind: the swoosh follows the arc of the hit. */
+  function drawSwooshes(ctx, a, st) {
+    a.sw.forEach((list) => {
+      for (let j = 0; j < list.length - 1; j++) {
+        const p = list[j];
+        const q = list[j + 1];
+        ctx.fillStyle = st.swoosh;
+        ctx.globalAlpha = 0.7 * (1 - j / list.length);
+        ctx.beginPath();
+        ctx.moveTo(p.ix, p.iy);
+        ctx.lineTo(p.tx, p.ty);
+        ctx.lineTo(q.tx, q.ty);
+        ctx.lineTo(q.ix, q.iy);
+        ctx.closePath();
+        ctx.fill();
+        ctx.globalAlpha = 0.8 * (1 - j / list.length);
+        dotLine(ctx, p.tx, p.ty, q.tx, q.ty, 1.2, '#ffffff');
+      }
+    });
+    ctx.globalAlpha = 1;
+  }
+
+  /** Things that belong to one move: the shock ring, orbiting pages, the helix, the rope, the page, the glint. */
+  function drawExtras(ctx, f, a, x, y, alpha, time) {
+    const id = f.char.id;
+    const p = a.pose;
+    const mt = f.mt;
+    const limb = a.limbs[0];
+    ctx.save();
+    if (f.moveName === 'special' && id === 'conductor' && mt >= p.from) {
+      KB.activeHitsOf(f).forEach((hb) => {
+        const r = hb.r;
+        drawRing(ctx, f.x, f.y - 8, r, '#ffcf3f', 0.9);
+        drawRing(ctx, f.x, f.y - 8, Math.max(2, r - 3), '#ffffff', 0.6);
+        ctx.fillStyle = '#ffcf3f';
+        ctx.globalAlpha = 0.8;
+        for (let d = -r; d <= r; d += 3) ctx.fillRect(snap(f.x + d), f.y - 1 - ((d * 7) % 3), 1, 1);
+      });
+    }
+    if (f.moveName === 'upspecial' && id === 'spec' && mt >= 4 && mt <= 32) {
+      for (let i = 0; i < 4; i++) {
+        const t = mt * 0.42 + (i * Math.PI) / 2;
+        const px = f.x + Math.cos(t) * 14;
+        const py = f.y - 14 + Math.sin(t) * 6;
+        const front = Math.sin(t) > 0;
+        ctx.globalAlpha = front ? 1 : 0.6;
+        ctx.fillStyle = '#1e4fa8';
+        ctx.fillRect(snap(px - 3.2), snap(py - 4.2), 6.4, 8.4);
+        ctx.fillStyle = '#f4f8ff';
+        ctx.fillRect(snap(px - 2.4), snap(py - 3.4), 4.8, 6.8);
+        ctx.fillStyle = '#7fb0f2';
+        ctx.fillRect(snap(px - 1.6), snap(py - 2), 3.2, 1);
+        ctx.fillRect(snap(px - 1.6), snap(py), 3.2, 1);
+      }
+    }
+    if (f.moveName === 'upspecial' && id === 'ghosty' && mt >= 3) {
+      for (let i = 0; i < 10; i++) {
+        const hx = f.x + Math.sin(mt * 0.5 - i * 0.7) * (4 + i * 0.5);
+        const hy = f.y - 2 + i * 2.6;
+        ctx.globalAlpha = 0.85 * (1 - i / 10);
+        ctx.fillStyle = i % 2 ? '#9d6bff' : '#f2ecff';
+        ctx.fillRect(snap(hx - 1), snap(hy - 1), 2.4 - i * 0.1, 2.4 - i * 0.1);
+      }
+    }
+    if (f.moveName === 'upspecial' && id === 'hook' && mt >= 5 && mt <= 30) {
+      const hx = x + limb.tx;
+      const hy = y + limb.ty;
+      const target = f.tether ? { x: f.tether.x, y: f.tether.y } : { x: hx + f.face * 4, y: hy - 22 };
+      ctx.globalAlpha = mt > 25 ? 1 - (mt - 25) / 6 : 1;
+      dotLine(ctx, hx, hy, target.x, target.y, 1, '#d9dce6');
+      dotLine(ctx, hx, hy + 0.6, target.x, target.y + 0.6, 1, '#0b6b5e');
+      [[0, 0], [1.4, 1.2], [0.8, 2.6]].forEach(([ox, oy]) => {
+        ctx.fillStyle = '#d9dce6';
+        ctx.fillRect(snap(target.x + ox * f.face - 1), snap(target.y - oy - 1), 2.2, 2.2);
+      });
+    }
+    if (f.moveName === 'special' && id === 'spec' && mt < p.from + 1) {
+      const t = mt / p.from;
+      const px = x + limb.hx + f.face * 2;
+      const py = y + limb.hy - 7 - Math.sin(t * Math.PI) * 2;
+      ctx.globalAlpha = Math.min(1, mt / 3);
+      ctx.fillStyle = '#1e4fa8';
+      ctx.fillRect(snap(px - 3.2), snap(py - 4.2), 6.4, 8.4);
+      ctx.fillStyle = '#f4f8ff';
+      ctx.fillRect(snap(px - 2.4), snap(py - 3.4), 4.8, 6.8);
+      ctx.fillStyle = '#7fb0f2';
+      ctx.fillRect(snap(px - 1.6), snap(py - 2), 3.2, 1);
+      ctx.fillRect(snap(px - 1.6), snap(py), 3.2, 1);
+    }
+    if (f.moveName === 'detonate' && mt >= 3 && mt <= 8) {
+      const cx = x + limb.tx;
+      const cy = y + limb.ty;
+      const t = (mt - 3) / 5;
+      ctx.globalAlpha = 1 - t;
+      ctx.fillStyle = '#fff27a';
+      for (let i = 0; i < 6; i++) {
+        const an = (i / 6) * Math.PI * 2 + 0.4;
+        ctx.fillRect(snap(cx + Math.cos(an) * (2 + t * 5)), snap(cy + Math.sin(an) * (2 + t * 5)), 1, 1);
+      }
+    }
+    if (p.row.glint && mt >= 3 && mt < p.from) {
+      const cx = x + limb.tx;
+      const cy = y + limb.ty;
+      ctx.globalAlpha = 0.5 + 0.5 * Math.sin(mt * 1.6);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(snap(cx - 3), snap(cy), 6, 1);
+      ctx.fillRect(snap(cx), snap(cy - 3), 1, 6);
+    }
+    ctx.restore();
   }
 
   /** Draw fighter `f` of `world`; `alpha` and `time` are the loop's step fraction and the seconds since the page started. */
@@ -399,7 +661,7 @@
     if (f.dodgeInv) ctx.globalAlpha = f.state === 'slide' ? 0.8 : 0.45;
     else if (blink) ctx.globalAlpha = 0.55;
     const bob = a.run > 0 ? -Math.abs(Math.sin(a.run * Math.PI)) * 1.2 : 0;
-    ctx.translate(snap(x + a.lean * 0.2), snap(y + bob));
+    ctx.translate(snap(x + a.lean * 0.2 + a.dx), snap(y + bob + a.dy));
     if (a.rot) { ctx.translate(0, -9); ctx.rotate(a.rot); ctx.translate(0, 9); }
     ctx.transform(1, 0, -a.lean / SPRITE_H, 1, 0, 0);
     ctx.scale(a.turn * a.sx, a.sy);
@@ -422,17 +684,13 @@
       ctx.fillRect(snap(x - r * 0.65), snap(cy - r * 0.45), 1, 2);
       ctx.restore();
     }
-    if (f.state === 'attack' || f.ledgeAttack) {
-      KB.activeHitsOf(f).forEach((hb) => {
-        ctx.save();
-        ctx.globalAlpha = 0.28;
-        ctx.fillStyle = sprite.color;
-        ctx.beginPath();
-        ctx.arc(snap(hb.x), snap(hb.y), hb.r, 0, Math.PI * 2);
-        ctx.fill();
-        drawRing(ctx, hb.x, hb.y, hb.r, '#ffffff', 0.8);
-        ctx.restore();
-      });
+    if (f.state === 'attack' && a.pose) {
+      drawSwooshes(ctx, a, style(f, sprite));
+      drawExtras(ctx, f, a, x, y, alpha, time);
+      drawLimbs(ctx, f, a, x, y, alpha, style(f, sprite));
+    } else if (f.ledgeAttack) {
+      KB.activeHitsOf(f).forEach((hb) => drawRing(ctx, hb.x, hb.y, hb.r * 0.8, '#ffffff', 0.6));
+      ctx.globalAlpha = 1;
     }
     if (f.state === 'shieldbreak') {
       for (let i = 0; i < 3; i++) {

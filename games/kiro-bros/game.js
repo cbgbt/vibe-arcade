@@ -88,7 +88,9 @@ function handle(ev) {
     case 'hit': {
       const heavy = ev.kb >= HEAVY_HIT;
       Kit.sound.play(heavy ? 'smash' : 'hit', { ...at, pitch: Math.round(Math.min(6, ev.percent / 40)) });
-      KB.vfx.spark(ev.x, ev.y - 9, ev.ux, ev.uy, Math.min(1, ev.kb / 110));
+      KB.vfx.spark(ev.x, ev.y - 9, ev.ux, ev.uy, Math.min(0.8, ev.kb / 140));
+      cam.x += ev.ux * Math.min(7, ev.kb / 16);
+      cam.y += ev.uy * Math.min(5, ev.kb / 24);
       fx.burst(ev.x, ev.y - 9, '#fff', heavy ? 10 : 4, heavy ? 110 : 60);
       fx.shake(Math.min(4, 1 + ev.kb / 40));
       if (heavy) fx.flash('#ffffff', 0.06);
