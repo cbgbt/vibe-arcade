@@ -99,3 +99,32 @@ test('a match runs to a winner when one fighter keeps hitting', () => {
   }
   assert.ok(w.over && w.winner === 0);
 });
+
+// Hits go through the real stepWorld loop with real inputs: player 1 hits a standing player 2.
+const hitDistance = (percent, move) => {
+  const w = world(0, 3);
+  const [a, v] = w.fighters;
+  a.x = 160;
+  v.x = 176;
+  v.percent = percent;
+  const x0 = v.x;
+  let far = 0;
+  for (let i = 0; i < 200; i++) {
+    const inp = i === 0 ? input(KB, move === 'smash' ? 1 : 0, 0, [move], [move]) : KB.neutralInput();
+    KB.stepWorld(w, [inp, KB.neutralInput()]);
+    far = Math.max(far, Math.abs(v.x - x0));
+  }
+  return { far, stocks: v.stocks };
+};
+
+test('a fresh jab nudges and a fresh smash sends the target several body lengths', () => {
+  assert.ok(hitDistance(0, 'attack').far > 6);
+  assert.ok(hitDistance(0, 'smash').far > 20);
+});
+
+test('the distance of a smash grows with percent and a smash at 100 % is a KO from center stage', () => {
+  const far = [0, 25, 50, 75].map((p) => hitDistance(p, 'smash').far);
+  far.forEach((d, i) => { if (i) assert.ok(d > far[i - 1], far.join()); });
+  assert.equal(hitDistance(100, 'smash').stocks, 2);
+  assert.equal(hitDistance(0, 'smash').stocks, 3);
+});

@@ -16,7 +16,7 @@
     GROUND_FRICTION: 0.16,    // px/frame^2 taken from the speed of a body that is on the ground and not pushing.
     AIR_FRICTION: 0.02,       // px/frame^2 of drag on the sideways speed in the air when not pushing.
     RUN_FRAMES: 6,            // Frames a direction is held before a walk becomes a run.
-    LAUNCH_SCALE: 0.019,      // px/frame of launch speed for each point of knockback (0.03 in Melee units, shrunk to this screen).
+    LAUNCH_SCALE: 0.03,      // px/frame of launch speed for each point of knockback (0.03 in Melee units, shrunk to this screen).
     LAUNCH_DECAY: 0.03,       // px/frame^2 that a launched body loses in speed.
     HITSTUN_RATIO: 0.4,       // Frames of hitstun for each point of knockback.
     TUMBLE_SPEED: 2.2,        // A launch faster than this bounces on the ground instead of sticking to it.

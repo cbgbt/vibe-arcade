@@ -21,7 +21,7 @@
     });
     const move = (len, hits, extra = {}) => ({ len: T(len), hits, landLag: 0, ...extra });
     return {
-      jab: move(14, [hit(3, 5, 14, -9, 6, 3, 28, 10, 15)], { swing: 4 }),
+      jab: move(14, [hit(3, 5, 14, -9, 6, 3, 28, 25, 40)], { swing: 4 }),
       ftilt: move(22, [hit(6, 9, 17, -9, 8, 7, 35, 18, 55)], { swing: 2 }),
       utilt: move(19, [hit(5, 8, 4, -22, 9, 6, 85, 18, 60)], { swing: 3 }),
       dtilt: move(16, [hit(5, 7, 15, -3, 7, 5, 72, 18, 40)], { swing: 4 }),

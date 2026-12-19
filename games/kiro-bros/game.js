@@ -152,6 +152,9 @@ function updateFight(pads) {
   KB.stepWorld(world, pads);
   world.fighters.forEach((f) => f.sq.update(STEP_SECONDS));
   world.events.forEach(handle);
+  world.fighters.forEach((f) => {
+    if (f.state === 'hitstun' && world.freeze === 0 && Math.hypot(f.vx, f.vy) > 1.5 && f.t % 2 === 0) fx.burst(f.x, f.y - 9, '#fff', 2, 30);
+  });
   const last = world.fighters.some((f) => f.stocks === 1 && f.state !== 'dead');
   Kit.music.intensity(last ? 1 : 0);
 }
