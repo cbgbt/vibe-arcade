@@ -1,0 +1,113 @@
+// sprites.js: the pixel art of the four fighters, drawn by hand as rows of
+// letters for Kit.sprite(). Each sprite is 14 x 18 game pixels; the feet are on
+// the bottom row, and the body that hits and is hit is the 10 x 18 box inside.
+// `palette` is the normal colors and `alt` the colors of a second player who
+// picks the same fighter. All art here is original.
+(() => {
+  const KB = (globalThis.KB = globalThis.KB || {});
+
+  const SPRITES = {
+    ghosty: {
+      rows: [
+        '....OOOOOO....',
+        '..OOWWWWWWOO..',
+        '.OWWWWWWWWWWO.',
+        '.OWWWWWWWWWWO.',
+        'OWWWEEWWEEWWWO',
+        'OWWWEEWWEEWWWO',
+        'OWWWEEWWEEWWWO',
+        'OWWWWWWWWWWWWO',
+        'OWWWWPPPPWWWWO',
+        'OWWWWWWWWWWWWO',
+        'OSWWWWWWWWWWSO',
+        'OSSWWWWWWWWSSO',
+        'OSSSWWWWWWSSSO',
+        'OWSSWWWWWWSSWO',
+        'OWWSWWWWWWSWWO',
+        'OWW.OWWWWO.WWO',
+        '.OO..OOOOO.OO.',
+        '..............',
+      ],
+      palette: { O: '#5b2bc4', W: '#f2ecff', S: '#cdbcf7', E: '#1a1030', P: '#ff8fd0' },
+      alt: { O: '#17806a', W: '#e8fff6', S: '#aeeed8', E: '#10281f', P: '#ffd27f' },
+      color: '#9d6bff',
+    },
+    spec: {
+      rows: [
+        '.OOOOOOOOOO...',
+        '.OWWWWWWWWOO..',
+        '.OWWWWWWWWWOO.',
+        '.OWWBBBBBWWWO.',
+        '.OWWWWWWWWWWO.',
+        '.OWEEWWWEEWWO.',
+        '.OWEEWWWEEWWO.',
+        '.OWWWWWWWWWWO.',
+        '.OWBBBBBBBWWO.',
+        '.OWWWWWWWWWWO.',
+        '.OWBBBBBWWWWO.',
+        '.OWWWWWWWWWWO.',
+        '.OWBBBBBBBWWO.',
+        '.OWWWWWWWWWWO.',
+        '.OOOOOOOOOOOO.',
+        '..OLL....LLO..',
+        '..OLL....LLO..',
+        '.OOOOO..OOOOO.',
+      ],
+      palette: { O: '#1e4fa8', W: '#f4f8ff', B: '#7fb0f2', E: '#142040', L: '#2f6fd8' },
+      alt: { O: '#a8421e', W: '#fff6ee', B: '#f2b27f', E: '#40201a', L: '#d86f2f' },
+      color: '#4aa0ff',
+    },
+    hook: {
+      rows: [
+        '....OOOOOO....',
+        '..OOTTTTTTOO..',
+        '.OTTTTTTTTTTO.',
+        'OTTTTTTTTTTTTO',
+        'OTVVVVVVVVVVTO',
+        'OTVEEVVVVEEVTO',
+        'OTVVVVVVVVVVTO',
+        'OTTTTTTTTTTTTO',
+        'OTTTTTTTTTTHHO',
+        '.OTTTTTTTTHOOH',
+        '.OTTDDDDTTHO.H',
+        '.OTTTTTTTTHOHH',
+        '.OTTTTTTTTTHH.',
+        '.OTTTTTTTTTO..',
+        '..OTTO..OTTO..',
+        '..OTTO..OTTO..',
+        '.OOTTO..OTTOO.',
+        '.OOOOO..OOOOO.',
+      ],
+      palette: { O: '#0b6b5e', T: '#2fd1b8', V: '#10303a', E: '#fff27a', D: '#1aa08c', H: '#d9dce6' },
+      alt: { O: '#7a2a0b', T: '#ff9a3c', V: '#3a1c10', E: '#7afff2', D: '#d97a1a', H: '#e6e1d9' },
+      color: '#2fd1b8',
+    },
+    conductor: {
+      rows: [
+        '....OOOOOO....',
+        '...OKKKKKKO...',
+        '...OKKKKKKO...',
+        '..OOOOOOOOOO..',
+        '...OSSSSSSO...',
+        '...OSEESEES...',
+        '...OSSSSSSO...',
+        '..OKKSWWSKKO..',
+        '.OKKKKWWKKKKO.',
+        '.OKKKKKWKKKKO.',
+        '.OKGKKKWKKKGO.',
+        '.OKKKKKKKKKKO.',
+        '.OKKKKKKKKKKO.',
+        '..OKKKKKKKKO..',
+        '..OKKKOOKKKO..',
+        '..OKKO..OKKO..',
+        '..OKKO..OKKO..',
+        '.OOOOO..OOOOO.',
+      ],
+      palette: { O: '#2a0f4a', K: '#6b2fc0', S: '#ffd9b8', E: '#20102e', W: '#f7f2ff', G: '#ffcf3f' },
+      alt: { O: '#4a0f2a', K: '#c02f6b', S: '#ffd9b8', E: '#2e1020', W: '#fff2f7', G: '#3fd0ff' },
+      color: '#ffcf3f',
+    },
+  };
+
+  KB.SPRITES = SPRITES;
+})();

@@ -9,7 +9,9 @@ import { CHROMIUM_ARGS, loadPlaywright } from './browser.mjs';
 import { checkMenu, collectPageErrors } from './smoke-menu.mjs';
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..');
-const ROUND_MODES = { 'moon-volley': ['rally', 'point'], 'rooftop-dash': ['run'], 'paint-panic': ['play'] };
+const ROUND_MODES = { 'moon-volley': ['rally', 'point'], 'rooftop-dash': ['run'], 'paint-panic': ['play'], 'kiro-bros': ['fight'] };
+// Games with their own title and select screens instead of the kit lobby: the keys that reach the round.
+const JOIN_KEYS = { 'kiro-bros': ['KeyJ', 'KeyJ', 'Numpad1'] };   // Title, Player 1 picks, Player 2 picks.
 const ROUND_TIMEOUT = 15000;    // ms from the join to the round: the lobby (3 s) and the count.
 const args = process.argv.slice(2);
 const browserArg = args.indexOf('--browser');
@@ -59,16 +61,27 @@ for (const name of browsers) {
   for (const game of games) {
     const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
     const errors = collectPageErrors(page);
+    const cached = [];   // Scripts that a browser may keep and serve stale after an edit (a stale render.js with a new game.js froze Kiro Bros).
+    page.on('response', (res) => {
+      if (res.url().endsWith('.js') && !/no-store/.test(res.headers()['cache-control'] || '')) cached.push(res.url());
+    });
     await page.goto(`${base}/games/${game}/`);
     await page.waitForTimeout(800);
     let result;
     if (ROUND_MODES[game]) {
-      await page.keyboard.press('KeyJ');
-      await page.waitForFunction(() => lobby.joined[0] && !lobby.joined[1], null, { timeout: 1500 })
-        .catch(() => errors.push('J did not join P1 alone'));
-      await page.keyboard.press('Numpad1');
-      await page.waitForFunction(() => lobby.joined[0] && lobby.joined[1], null, { timeout: 1500 })
-        .catch(() => errors.push('Numpad 1 did not join P2'));
+      if (JOIN_KEYS[game]) {
+        for (const key of JOIN_KEYS[game]) {
+          await page.keyboard.press(key);
+          await page.waitForTimeout(150);
+        }
+      } else {
+        await page.keyboard.press('KeyJ');
+        await page.waitForFunction(() => lobby.joined[0] && !lobby.joined[1], null, { timeout: 1500 })
+          .catch(() => errors.push('J did not join P1 alone'));
+        await page.keyboard.press('Numpad1');
+        await page.waitForFunction(() => lobby.joined[0] && lobby.joined[1], null, { timeout: 1500 })
+          .catch(() => errors.push('Numpad 1 did not join P2'));
+      }
       const started = Date.now();
       let mode = null;
       while (Date.now() - started < ROUND_TIMEOUT) {
@@ -86,6 +99,7 @@ for (const name of browsers) {
       result = `sound check song: ${playing}`;
       if (playing !== 'check') errors.push(result);
     }
+    if (cached.length) errors.push(`scripts served without Cache-Control: no-store: ${cached.join(', ')}`);
     const off = await page.evaluate(() => Kit.sound.off).catch(() => null);
     if (off) errors.push('the kit turned the sound off after an error');
     console.log(`${name.padEnd(8)} ${game.padEnd(14)} ${errors.length ? 'FAIL' : 'ok  '} ${result}${errors.length ? `\n  ${errors.join('\n  ')}` : ''}`);
