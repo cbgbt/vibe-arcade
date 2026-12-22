@@ -186,5 +186,14 @@
     };
   })();
 
+  // The name of each move, for the character select and the notes.
+  const NAMES = {
+    ghosty: { jab: 'BOO!', ftilt: 'CHAIN RATTLE', utilt: 'JUMP SCARE', dtilt: 'ANKLE BITER', dash: 'HAUNTED SLIDE', fsmash: 'LANTERN SWING', usmash: 'ECTO GEYSER', dsmash: 'POLTERGEIST SPIN', nair: 'ORBIT WISPS', fair: 'COLD SHOULDER', bair: 'TAIL WHIP', uair: 'ANGEL MODE', dair: 'BEDSHEET DROP', ledgeattack: 'RISE AND HAUNT', special: 'BOO DASH', upspecial: 'SPIRIT LIFT' },
+    spec: { jab: 'STICKY NOTE', ftilt: 'RED PEN', utilt: 'CHECKMARK', dtilt: 'ERASER SWEEP', dash: 'PAGE TURN', fsmash: 'TODO STAMP', usmash: 'HIGHLIGHTER', dsmash: 'DIFF', nair: 'PAGE FLURRY', fair: 'STAPLER', bair: 'CITATION NEEDED', uair: 'PAPER PLANE', dair: 'PAPERWEIGHT', ledgeattack: 'FINAL DRAFT', special: 'EARS BOLT', upspecial: 'DESIGN PAGES' },
+    hook: { jab: 'PING', ftilt: 'WEBHOOK WHIP', utilt: 'FIRE EVENT', dtilt: 'TRIPWIRE', dash: 'FAST FORWARD', fsmash: 'FORCE PUSH', usmash: 'HOT RELOAD', dsmash: 'GEAR GRINDER', nair: 'EVENT LOOP', fair: 'MERGE CONFLICT', bair: 'UNDO', uair: 'DEPLOY ROCKET', dair: 'TABLE FLIP', ledgeattack: 'RETRY', special: 'TRIGGER MINE', detonate: 'FIRE TRIGGER', upspecial: 'TETHER CLIMB' },
+    conductor: { jab: 'CUE', ftilt: 'BRASS SECTION', utilt: 'CYMBAL CRASH', dtilt: 'TUNING FORK', dash: 'PRESTO', fsmash: 'FORTISSIMO', usmash: 'FERMATA', dsmash: 'DRUM ROLL', nair: 'MAESTRO SPIN', fair: 'BOW STROKE', bair: 'TUBA TOOT', uair: 'GLISSANDO', dair: 'BASS DROP', ledgeattack: 'ENCORE', special: 'DOWNBEAT', upspecial: 'CRESCENDO' },
+  };
+
   KB.ROSTER = [ghosty, spec, hook, conductor];
+  KB.ROSTER.forEach((c) => { c.moveNames = NAMES[c.id]; });
 })();

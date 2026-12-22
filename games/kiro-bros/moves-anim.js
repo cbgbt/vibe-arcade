@@ -20,6 +20,7 @@
   const NEUTRAL = [1, 1, 0, 0, 0];               // sx, sy, lean (px at the head), dx, dy
   const SHOULDER = { arm: { x: 2, y: -11 }, leg: { x: 0, y: -5 } };
   const WEAPON = { spec: 11, conductor: 12 };    // Length of the pencil and the baton beyond the hand.
+  const PROP_LEN = { chain: 9, lantern: 9, hookrope: 9, zap: 8, tripwire: 8, gliss: 10, redpen: 11, stick: 7, bow: 11 };  // Props drawn as a line from the hand: the arm stops this far short of the tip.
   const HAND_REACH = 13;                          // The longest arm that has no weapon, before it stretches.
 
   // wa: the angle of the limb at the end of the windup. w / s: the body at the
@@ -31,7 +32,7 @@
     ftilt: { limb: 'leg', wa: 125, wk: 0.6, over: 25, w: [0.94, 0.95, -2, -1, 0], s: [1.1, 0.96, 3, 2, 0] },
     utilt: { limb: 'arm', wa: 150, wk: 0.55, over: 30, w: [0.95, 0.97, -2, 0, 0], s: [0.94, 1.1, 1, 1, 0] },
     dtilt: { limb: 'leg', wa: 135, wk: 0.55, over: 8, w: [1.06, 0.86, -1, -1, 0], s: [1.18, 0.8, 4, 2, 0] },
-    dash: { limb: 'arm', wa: 165, wk: 0.4, over: 0, ghost: true, w: [1, 1, 0, 0, 0], s: [1.22, 0.88, 6, 2, 0] },
+    dash: { limb: 'arm', wa: 165, wk: 0.4, over: 0, w: [1, 1, 0, 0, 0], s: [1.22, 0.88, 6, 2, 0] },
     fsmash: { limb: 'arm', wa: -140, wk: 0.65, over: 30, charge: true, glint: true, w: [0.92, 1.05, -3, -2, 0], s: [1.22, 0.9, 5, 3, 0] },
     usmash: { limb: 'arm', wa: 125, wk: 0.55, over: 20, charge: true, glint: true, w: [1.1, 0.82, -1, 0, 0], s: [0.86, 1.22, 1, 1, 0] },
     dsmash: { limb: 'leg', wa: [-60, 30], wk: 0.6, over: 10, charge: true, glint: true, w: [1.08, 0.82, 0, 0, 0], s: [1.2, 0.8, 0, 0, 0] },
@@ -53,6 +54,81 @@
     'conductor.special': { limb: 'arm', wa: -150, wk: 0.7, over: 15, charge: true, virt: [{ from: 12, to: 16, x: 11, y: -2 }], w: [0.9, 1.12, -2, -1, 0], s: [1.2, 0.82, 3, 2, 0] },
     'conductor.upspecial': { limb: 'arm', wa: 170, wk: 0.5, over: 25, ghost: true, w: [1.05, 0.9, -2, -1, 0], s: [0.85, 1.25, 2, 0, 0] },
   };
+
+  // Per-fighter rows: the base row of the move with the fighter's own limb, prop (see props.js) and word.
+  // prop: drawn at the tip. text: a word over the tip while the hit is out. keep: the baton stays in hand.
+  // pscale: the size of the prop. tc: the color of the text.
+  const OWN = {
+    ghosty: {
+      jab: { text: 'BOO', tc: '#f2ecff' },
+      ftilt: { limb: 'arm', wa: 170, wk: 0.5, over: 15, prop: 'chain' },
+      utilt: { prop: 'bang' },
+      dtilt: { limb: 'arm', wa: 150, prop: 'chomp' },
+      dash: { ghost: true, prop: 'sheet' },
+      fsmash: { prop: 'lantern' },
+      usmash: { prop: 'ecto' },
+      dsmash: { limb: 'arm', prop: 'sheet', pscale: 1.3 },
+      nair: { prop: 'orb' },
+      fair: { prop: 'ice' },
+      bair: { prop: 'tail' },
+      uair: { limb: 'arm', wa: 160, prop: 'halo' },
+      dair: { limb: 'arm', wa: 20, prop: 'sheetBig' },
+      ledgeattack: { limb: 'arm', wa: 150, prop: 'ecto' },
+    },
+    spec: {
+      jab: { prop: 'sticky' },
+      ftilt: { limb: 'arm', wa: 170, wk: 0.5, over: 15, prop: 'redpen' },
+      utilt: { prop: 'check' },
+      dtilt: { limb: 'arm', wa: 150, prop: 'eraser' },
+      dash: { prop: 'page', pscale: 1.25 },
+      fsmash: { prop: 'stamp', pscale: 1.4, text: 'TODO', tc: '#ff6a5e' },
+      usmash: { prop: 'highlighter', pscale: 1.3 },
+      dsmash: { limb: 'arm', prop: 'diff', pscale: 1.2 },
+      nair: { prop: 'page', pscale: 0.7 },
+      fair: { prop: 'stapler' },
+      bair: { limb: 'arm', wa: 20, text: '(?)', tc: '#9fd0ff' },
+      uair: { limb: 'arm', wa: 160, prop: 'plane' },
+      dair: { limb: 'arm', wa: 20, prop: 'weight', pscale: 1.2 },
+      ledgeattack: { prop: 'page' },
+    },
+    hook: {
+      jab: { text: 'PING', tc: '#7afff2' },
+      ftilt: { limb: 'arm', wa: 170, wk: 0.5, over: 15, prop: 'hookrope' },
+      utilt: { prop: 'zap' },
+      dtilt: { limb: 'arm', wa: 150, prop: 'tripwire' },
+      dash: { ghost: true, prop: 'ff' },
+      fsmash: { prop: 'fist', pscale: 1.3, text: 'FORCE!', tc: '#ff6a5e' },
+      usmash: { prop: 'reload', pscale: 1.4 },
+      dsmash: { limb: 'arm', prop: 'cog', pscale: 1.1 },
+      nair: { prop: 'reload', pscale: 0.7 },
+      fair: { text: '<<<', tc: '#ffd24a' },
+      bair: { text: 'UNDO', tc: '#7afff2' },
+      uair: { limb: 'arm', wa: 160, prop: 'rocket' },
+      dair: { limb: 'arm', wa: 20, prop: 'table' },
+      ledgeattack: { limb: 'arm', wa: 150, text: 'RETRY', tc: '#7afff2' },
+    },
+    conductor: {
+      jab: { keep: true, prop: 'note' },
+      ftilt: { limb: 'arm', wa: 170, wk: 0.5, over: 15, prop: 'horn' },
+      utilt: { prop: 'cymbal', pscale: 1.3 },
+      dtilt: { limb: 'arm', wa: 150, prop: 'fork' },
+      dash: { keep: true, ghost: true, text: 'PRESTO', tc: '#ffcf3f' },
+      fsmash: { keep: true, text: 'FF', tc: '#ffcf3f' },
+      usmash: { prop: 'fermata', pscale: 1.4 },
+      dsmash: { limb: 'arm', prop: 'stick' },
+      nair: { prop: 'note', pscale: 0.9 },
+      fair: { prop: 'bow' },
+      bair: { limb: 'arm', wa: 20, prop: 'horn', pscale: 1.5, text: 'TOOT', tc: '#ffcf3f' },
+      uair: { limb: 'arm', wa: 160, prop: 'gliss' },
+      dair: { limb: 'arm', wa: 20, prop: 'bassdrum', pscale: 1.2 },
+      ledgeattack: { keep: true, text: 'ENCORE', tc: '#ffcf3f' },
+    },
+  };
+  Object.entries(OWN).forEach(([id, rows]) => {
+    Object.entries(rows).forEach(([name, own]) => {
+      ANIM[`${id}.${name}`] = { ...(ANIM[`${id}.${name}`] || ANIM[name]), ...own };
+    });
+  });
 
   /** Return the animation row of the fighter's move, or null. */
   function rowOf(f) {
@@ -153,15 +229,15 @@
       const sA = strikeStart(from);
       rot = easeInOut(clamp01((mt - sA) / Math.max(1, to - sA))) * Math.PI * 2 * row.spin * f.face;
     }
-    const weapon = row.limb === 'arm' && WEAPON[f.char.id] > 0 && !row.spinLimbs;
+    const weapon = row.limb === 'arm' && WEAPON[f.char.id] > 0 && !row.spinLimbs && (!row.prop || row.keep);
     let limbs;
     if (row.spinLimbs) limbs = spinLimbs(row, mt, from, to, move.len);
     else {
       limbs = norm.map((h, i) => {
         const wa = Array.isArray(row.wa) ? row.wa[i] ?? row.wa[0] : row.wa;
         const l = limbAt(row, h, wa, mt, move.len, weapon);
-        if (weapon) {
-          const wl = WEAPON[f.char.id];
+        const wl = weapon ? WEAPON[f.char.id] : PROP_LEN[row.prop];
+        if (wl) {
           const ang = Math.atan2(l.ty - l.oy, l.tx - l.ox);
           const rad = Math.hypot(l.tx - l.ox, l.ty - l.oy);
           const len = Math.min(wl, rad * 0.85);
@@ -170,6 +246,7 @@
         }
         l.from = h.from;
         l.to = h.to;
+        l.idx = i;
         return l;
       });
     }
@@ -177,6 +254,8 @@
     limbs.forEach((l) => {
       ['ox', 'tx', 'hx'].forEach((key) => { l[key] *= face; });
       l.kind = row.limb;
+      l.prop = row.prop;
+      l.pscale = row.pscale;
       l.hand = Math.hypot(l.hx - l.ox, l.hy - l.oy);
     });
     return { body: { sx, sy, lean: lean * face, dx: dx * face, dy, rot }, limbs, row, from, to, strike: strikeStart(from) };

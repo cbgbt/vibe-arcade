@@ -441,7 +441,7 @@
       dotLine(ctx, ex, ey, hx, hy, w, st.fill);
       dotLine(ctx, sx, sy + 0.6, ex, ey + 0.6, Math.max(1, w * 0.35), st.shade);
       dotLine(ctx, ex, ey + 0.6, hx, hy + 0.6, Math.max(1, w * 0.35), st.shade);
-      if (l.kind === 'leg') {
+      if (l.kind === 'leg' && !l.prop) {
         ctx.fillStyle = st.line;
         ctx.fillRect(snap(hx - 2.4), snap(hy - 1.6), 5, 3.4);
         ctx.fillStyle = st.shade;
@@ -450,6 +450,9 @@
         if (l.weapon) drawWeapon(ctx, f.char.id, hx, hy, tx, ty, st);
         drawHand(ctx, st, hx, hy, tx - sx, ty - sy);
       }
+      const u = { ox: sx, oy: sy, hx, hy, tx, ty, face: f.face, mt: f.mt, from: l.from, to: l.to, idx: l.idx, scale: l.pscale };
+      if (l.prop && (l.spin || f.mt >= KB.anim.strikeStart(l.from) - 1)) KB.props.draw(ctx, l.prop, u);
+      if (a.pose.row.text && l.idx === 0) KB.props.word(ctx, a.pose.row.text, u, a.pose.row.tc);
       ctx.restore();
     });
   }

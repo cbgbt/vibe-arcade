@@ -49,3 +49,26 @@ test('the body starts and ends neutral and the limb is hidden at the end', () =>
     });
   });
 });
+
+test('every move has a name and every prop it names can be drawn', () => {
+  KB.ROSTER.forEach((char) => {
+    Object.keys(char.moves).forEach((name) => {
+      assert.ok(char.moveNames[name], `${char.id} ${name} has a name`);
+      const row = KB.anim.rowOf(fighterAt(char, name, 0));
+      if (row.prop) assert.ok(KB.props.ICONS[row.prop] || KB.props.DYNAMIC[row.prop], `${char.id} ${name} prop ${row.prop}`);
+    });
+  });
+});
+
+test('no two normal moves of a fighter share a prop and word', () => {
+  KB.ROSTER.forEach((char) => {
+    const seen = new Map();
+    ['jab', 'ftilt', 'utilt', 'dtilt', 'dash', 'fsmash', 'usmash', 'dsmash', 'nair', 'fair', 'bair', 'uair', 'dair'].forEach((name) => {
+      const row = KB.anim.rowOf(fighterAt(char, name, 0));
+      const key = `${row.prop || ''}/${row.text || ''}/${row.pscale || ''}`;
+      assert.ok(key !== '//', `${char.id} ${name} has no prop or word`);
+      assert.ok(!seen.has(key), `${char.id} ${name} repeats ${seen.get(key)}`);
+      seen.set(key, name);
+    });
+  });
+});

@@ -10,7 +10,7 @@ const DIR = join(dirname(fileURLToPath(import.meta.url)), '..');
 export function loadKB() {
   const context = vm.createContext({ Math, console });
   context.globalThis = context;
-  for (const file of ['physics.js', 'stages.js', 'characters.js', 'fighter.js', 'moves-anim.js']) {
+  for (const file of ['physics.js', 'stages.js', 'characters.js', 'fighter.js', 'moves-anim.js', 'props.js']) {
     vm.runInContext(readFileSync(join(DIR, file), 'utf8'), context, { filename: file });
   }
   return context.KB;
