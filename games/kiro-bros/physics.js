@@ -17,6 +17,7 @@
     AIR_FRICTION: 0.02,       // px/frame^2 of drag on the sideways speed in the air when not pushing.
     RUN_FRAMES: 6,            // Frames a direction is held before a walk becomes a run.
     LAUNCH_SCALE: 0.03,      // px/frame of launch speed for each point of knockback (0.03 in Melee units, shrunk to this screen).
+    KB_GROWTH: 1.5,           // Multiplier on the part of knockback that comes from percent; the knockback at 0 % does not change.
     LAUNCH_DECAY: 0.03,       // px/frame^2 that a launched body loses in speed.
     HITSTUN_RATIO: 0.4,       // Frames of hitstun for each point of knockback.
     TUMBLE_SPEED: 2.2,        // A launch faster than this bounces on the ground instead of sticking to it.
@@ -46,7 +47,7 @@
    * what the hit sends at 0 %.
    */
   function knockback(percent, damage, weight, growth, base) {
-    const scaled = ((percent / 10 + (percent * damage) / 20) * (200 / (weight + 100)) * 1.4 + 18) * (growth / 100);
+    const scaled = ((percent / 10 + (percent * damage) / 20) * (200 / (weight + 100)) * 1.4 * PHYS.KB_GROWTH + 18) * (growth / 100);
     return scaled + base;
   }
 

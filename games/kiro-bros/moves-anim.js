@@ -1,5 +1,5 @@
 // moves-anim.js: the body animation of every move, as data and one pure
-// function. For a fighter in the `attack` state, pose() returns how the body
+// function. For a fighter in the `attack` state (or climbing with a ledge attack), pose() returns how the body
 // is squashed, leaned and moved, and where each limb is: from the shoulder
 // (or hip) it winds up, swings to the center of the move's hit circle so
 // that the limb is there on the first frame that the hit is active, follows
@@ -39,6 +39,9 @@
     fair: { limb: 'arm', wa: -150, wk: 0.6, over: 25, w: [0.95, 1.04, -2, -1, 0], s: [1.1, 0.95, 4, 1, 0] },
     bair: { limb: 'leg', wa: 40, wk: 0.5, over: 15, w: [1, 0.95, 2, 0, 0], s: [1.08, 0.95, 4, -1, 0] },
     uair: { limb: 'leg', wa: 55, wk: 0.55, over: 30, w: [1, 0.95, -1, 0, 0], s: [0.9, 1.12, 1, 0, 0] },
+    ledgeattack: { limb: 'leg', wa: 160, wk: 0.5, over: 40, w: [1.1, 0.82, -2, -1, 1], s: [1.22, 0.8, 4, 2, 0] },
+    'spec.ledgeattack': { limb: 'arm', wa: 150, wk: 0.55, over: 35, w: [1.08, 0.84, -2, -1, 1], s: [1.2, 0.82, 4, 2, 0] },
+    'conductor.ledgeattack': { limb: 'arm', wa: 150, wk: 0.55, over: 35, w: [1.08, 0.84, -2, -1, 1], s: [1.2, 0.82, 4, 2, 0] },
     dair: { limb: 'leg', wa: 20, wk: 0.5, over: 0, w: [0.9, 0.85, 0, 0, 0], s: [0.85, 1.18, 0, 0, 0] },
     'ghosty.special': { limb: 'arm', wa: 170, wk: 0.4, over: 0, ghost: true, w: [1.2, 0.8, -3, -2, 0], s: [1.55, 0.78, 7, 3, 0] },
     'ghosty.upspecial': { limb: 'arm', wa: 60, wk: 0.5, over: 0, ghost: true, spin: 3, w: [0.85, 1.2, 0, 0, 0], s: [0.8, 1.3, 0, 0, 0] },
@@ -132,7 +135,7 @@
    * `from` (the frame its hit becomes active).
    */
   function pose(f) {
-    const row = f.state === 'attack' && f.move ? rowOf(f) : null;
+    const row = (f.state === 'attack' || f.ledgeAttack) && f.move ? rowOf(f) : null;
     if (!row) return null;
     const move = f.move;
     const hits = row.virt ? row.virt : move.hits;

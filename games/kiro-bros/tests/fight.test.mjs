@@ -129,6 +129,83 @@ test('the distance of a smash grows with percent and a smash at 100 % is a KO fr
   assert.equal(hitDistance(0, 'smash').stocks, 3);
 });
 
+// The smash KO percent against a victim that recovers (stick to the stage, jump, up special) once hitstun ends.
+const smashKOPercent = (a, b) => {
+  for (let pct = 0; pct <= 200; pct += 5) {
+    const w = world(a, b);
+    const [p, v] = w.fighters;
+    p.x = 160;
+    v.x = 176;
+    v.percent = pct;
+    let free = -1;
+    for (let i = 0; i < 400 && v.stocks === 3; i++) {
+      const r = KB.neutralInput();
+      if (free < 0 && i > 2 && v.state !== 'hitstun' && !v.grounded && (v.x < 70 || v.x > 250)) free = i;
+      if (free >= 0 && !v.grounded) {
+        r.x = v.x < 160 ? 1 : -1;
+        r.y = -1;
+        if (i === free) r.pressed.jump = r.held.jump = true;
+        if (i === free + 6) r.pressed.special = r.held.special = true;
+      }
+      KB.stepWorld(w, [i === 0 ? input(KB, 1, 0, ['smash'], ['smash']) : KB.neutralInput(), r]);
+    }
+    if (v.stocks < 3) return pct;
+  }
+  return Infinity;
+};
+
+test('the percent part of knockback is scaled by KB_GROWTH and a smash KOs a recovering fighter by 60 %', () => {
+  const grow = (p) => KB.knockback(p, 10, 100, 100, 20) - KB.knockback(0, 10, 100, 100, 20);
+  assert.ok(Math.abs(grow(100) - (100 / 10 + 50) * 1.4 * 1.5) < 1e-9);
+  KB.ROSTER.forEach((c, i) => assert.ok(smashKOPercent(i, i) <= 60, `${c.id} ${smashKOPercent(i, i)}`));
+});
+
+test('a jab at 100 % pushes clearly farther than at 0 % and KOs nobody, whoever hits and whoever is hit', () => {
+  KB.ROSTER.forEach((ca, a) => KB.ROSTER.forEach((cb, b) => {
+    const at = (pct) => {
+      const w = world(a, b);
+      const [p, v] = w.fighters;
+      p.x = 160;
+      v.x = 176;
+      v.percent = pct;
+      let far = 0;
+      for (let i = 0; i < 240; i++) {
+        KB.stepWorld(w, [i === 0 ? input(KB, 0, 0, ['attack'], ['attack']) : KB.neutralInput(), KB.neutralInput()]);
+        far = Math.max(far, Math.abs(v.x - 176));
+      }
+      return { far, stocks: v.stocks };
+    };
+    const lo = at(0);
+    const hi = at(100);
+    assert.equal(hi.stocks, 3, `${ca.id} jab KOs ${cb.id}`);
+    assert.ok(hi.far > lo.far * 2 && hi.far > 20, `${ca.id} on ${cb.id}: ${lo.far} -> ${hi.far}`);
+  }));
+});
+
+test('a ledge attack climbs, swings its limb onto its hitbox on the first active frame and hits', () => {
+  KB.ROSTER.forEach((char, id) => {
+    const w = world(id, 3);
+    const [f, v] = w.fighters;
+    Object.assign(f, { x: 62, y: 136, vy: 0.5, grounded: false, state: 'air' });
+    v.x = 82;
+    run(KB, w, 3, null);
+    assert.equal(f.state, 'ledge');
+    run(KB, w, 1, input(KB, 0, 0, ['attack'], ['attack']));
+    const h = f.char.moves.ledgeattack.hits[0];
+    let seen = null;
+    for (let i = 0; i < 30 && !seen; i++) {
+      run(KB, w, 1, null);
+      if (f.state === 'ledgeclimb' && f.mt === h.from) seen = KB.anim.pose(f);
+    }
+    assert.ok(seen, `${char.id} no pose on the first active frame`);
+    const limb = seen.limbs[0];
+    assert.ok(Math.hypot(limb.tx - f.face * h.x, limb.ty - h.y) < 0.5, `${char.id} limb off the hitbox`);
+    run(KB, w, 30, null);
+    assert.equal(f.state, 'idle');
+    assert.ok(v.percent >= h.dmg, `${char.id} missed: ${v.percent}`);
+  });
+});
+
 test('the up key jumps: a jump input with the stick up leaves the ground and the stick still aims', () => {
   const w = world();
   const f = w.fighters[0];

@@ -308,8 +308,10 @@
           lean = f.vx * 1.2;
           break;
         case 'landlag': tsx = 1.16; tsy = 0.8; ease = 0.5; break;
-        case 'attack': {
+        case 'attack':
+        case 'ledgeclimb': {
           const p = KB.anim.pose(f);
+          if (!p && f.state === 'ledgeclimb') { tsy = 0.95; kind = 'run1'; }
           if (p) {
             a.pose = p;
             ({ sx: tsx, sy: tsy, lean } = p.body);
@@ -334,14 +336,13 @@
         case 'down': tsx = 1.3; tsy = 0.55; drop = 0; break;
         case 'shieldbreak': rot = Math.sin(f.t * 0.2) * 0.25; tsx = 0.95; tsy = 1.02; break;
         case 'ledge': tsx = 1; tsy = 1; lean = 1; kind = 'down'; break;
-        case 'ledgeclimb': tsy = 0.95; kind = 'run1'; break;
         default: break;
       }
       if (f.state !== 'hitstun') a.spin = 0;
       a.sx += (tsx - a.sx) * ease;
       a.sy += (tsy - a.sy) * ease;
-      a.lean += (lean - a.lean) * (f.state === 'attack' ? 0.7 : 0.3);
-      a.rot = f.state === 'attack' ? rot : a.rot + (rot - a.rot) * (f.state === 'hitstun' ? 1 : 0.5);
+      a.lean += (lean - a.lean) * (a.pose ? 0.7 : 0.3);
+      a.rot = a.pose ? rot : a.rot + (rot - a.rot) * (f.state === 'hitstun' ? 1 : 0.5);
       a.dx += (tdx - a.dx) * 0.7;
       a.dy += (tdy - a.dy) * 0.7;
       a.limbs = a.pose ? a.pose.limbs : null;
@@ -683,13 +684,10 @@
       ctx.fillRect(snap(x - r * 0.65), snap(cy - r * 0.45), 1, 2);
       ctx.restore();
     }
-    if (f.state === 'attack' && a.pose) {
+    if (a.pose) {
       drawSwooshes(ctx, a, style(f, sprite));
       drawExtras(ctx, f, a, x, y, alpha, time);
       drawLimbs(ctx, f, a, x, y, alpha, style(f, sprite));
-    } else if (f.ledgeAttack) {
-      KB.activeHitsOf(f).forEach((hb) => drawRing(ctx, hb.x, hb.y, hb.r * 0.8, '#ffffff', 0.6));
-      ctx.globalAlpha = 1;
     }
     if (f.state === 'shieldbreak') {
       for (let i = 0; i < 3; i++) {

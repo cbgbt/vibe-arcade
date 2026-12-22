@@ -414,12 +414,14 @@
       f.vx = 0;
       f.vy = 0;
       f.noGravity = true;
-      if (f.t === 12 && f.attackClimb) {
-        f.move = { len: 1, hits: [{ from: 0, to: 1, x: 14, y: -6, r: 10, dmg: 6, ang: 50, bkb: 20, kbg: 60 }] };
-        f.mt = 0;
+      if (f.t === 1 && f.attackClimb) {
+        f.move = f.char.moves.ledgeattack;
+        f.moveName = 'ledgeattack';
         f.hitLog = {};
         f.ledgeAttack = true;
+        emit(w, 'swing', f, { pitch: f.move.swing, sfx: 'swing', name: 'ledgeattack' });
       }
+      if (f.ledgeAttack) f.mt = f.t;
       if (f.t >= total) {
         f.y = l.y;
         f.x = to.x;

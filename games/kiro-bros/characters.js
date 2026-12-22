@@ -34,6 +34,8 @@
       bair: move(24, [hit(6, 9, -17, -9, 9, 11, 142, 20, 80)], { air: true, landLag: 10, swing: 0 }),
       uair: move(22, [hit(6, 9, 0, -24, 10, 8, 88, 20, 70)], { air: true, landLag: 8, swing: 3 }),
       dair: move(28, [hit(8, 13, 0, 3, 9, 9, 285, 15, 60)], { air: true, landLag: 14, swing: -2 }),
+      // Not scaled by `spd`: its frames follow the 26-frame climb of fighter.js.
+      ledgeattack: { len: 26, landLag: 0, swing: 2, hits: [{ from: 12, to: 15, x: 14, y: -6, r: 10, dmg: 6, ang: 50, bkb: 20, kbg: 60 }] },
     };
   }
 
