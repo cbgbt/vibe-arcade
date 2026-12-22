@@ -16,6 +16,7 @@
   const WAVE_LAG = 12;              // Frames of a wavedash or wavelanding before the fighter can act.
   const WAVE_FRICTION = 0.04;       // px/frame^2 of ground friction on the speed a wavedash keeps.
   const ATTACK_BUTTONS = ['attack', 'smash', 'special'];
+  const INPUT_BUFFER = 6;           // Frames (100 ms) that a fresh press waits for the fighter to be able to act.
 
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
   const approach = (v, target, d) => (v < target ? Math.min(target, v + d) : Math.max(target, v - d));
@@ -28,7 +29,7 @@
       invuln: 0, dodgeInv: false, hitstun: 0, move: null, moveName: '', mt: 0, hitLog: {}, helpless: false, noGravity: false,
       runT: 0, crouch: false, downT: 0, dropT: 0, ledge: null, noLedge: 0, dead: 0, respawning: false, lag: 0, lcancel: 0,
       shieldstun: 0, prevX: 0, prevY: 0, flash: 0, tether: null, bounced: false, di: null, inp: null, lastHitBy: -1, landSpeed: 0,
-      wasGrounded: true, dodgeDown: false, hangT: 0, rollDir: 1, canCut: false, climbFrom: null, attackClimb: false, ledgeAttack: false, pendingEvent: null,
+      buf: { attack: 0, special: 0, jump: 0, shield: 0, smash: 0 }, wasGrounded: true, dodgeDown: false, hangT: 0, rollDir: 1, canCut: false, climbFrom: null, attackClimb: false, ledgeAttack: false, pendingEvent: null,
     };
   }
 
@@ -643,13 +644,40 @@
     emit(w, 'respawn', f);
   }
 
+  // ------------------------------------------------------------- input buffer
+
+  const clearBuffer = (f, names = Object.keys(f.buf)) => names.forEach((n) => { f.buf[n] = 0; });
+
+  /** Remember this frame's fresh presses. Held buttons never refill the buffer. */
+  function bufferPresses(f, input) {
+    for (const name of Object.keys(f.buf)) if (input.pressed[name]) f.buf[name] = INPUT_BUFFER;
+  }
+
+  /** The input as the states see it: a buffered press counts as pressed until a state uses it or the window ends. */
+  function bufferedInput(f, input) {
+    const pressed = { ...input.pressed };
+    for (const name of Object.keys(f.buf)) if (f.buf[name] > 0) pressed[name] = true;
+    return { x: input.x, y: input.y, held: input.held, pressed };
+  }
+
+  /** Spend the buffered presses that the state change used, so that they do not fire twice. */
+  function consumeBuffer(f, before, jumpsBefore) {
+    const changed = f.state !== before;
+    if ((changed && f.state === 'jumpsquat') || f.jumps < jumpsBefore) clearBuffer(f, ['jump']);
+    if (changed && f.state === 'attack') clearBuffer(f, ATTACK_BUTTONS);
+    if (changed && (f.state === 'airdodge' || f.state === 'shield')) clearBuffer(f, ['shield']);
+  }
+
   // ------------------------------------------------------------- the frame
 
   /** Move the world one frame. `inputs[i]` is player i's input (see neutralInput). */
   function stepWorld(w, inputs) {
     w.events.length = 0;
     w.frame += 1;
-    w.fighters.forEach((f, i) => { f.inp = inputs[i] || neutralInput(); });
+    w.fighters.forEach((f, i) => {
+      f.inp = inputs[i] || neutralInput();
+      if (f.state !== 'dead') bufferPresses(f, f.inp);
+    });
     if (w.freeze > 0) {
       w.freeze -= 1;
       w.fighters.forEach((f) => { if (f.flash > 0) f.flash -= 1; });
@@ -660,13 +688,16 @@
     w.plats = w.plats.filter((p) => p.life > 0);
 
     for (const f of w.fighters) {
-      const inp = f.inp;
+      const raw = f.inp;
       if (f.flash > 0) f.flash -= 1;
       if (f.state === 'dead') {
+        clearBuffer(f);
         f.dead -= 1;
         if (f.dead <= 0 && f.stocks > 0) respawn(f, w);
         continue;
       }
+      if (f.state === 'hitstun' && f.t === 0) { clearBuffer(f); bufferPresses(f, raw); }
+      const inp = bufferedInput(f, raw);
       const d = { xFlick: inp.x !== 0 && f.prevX !== inp.x, yDownEdge: inp.y > 0 && f.prevY <= 0 };
       f.prevX = inp.x;
       f.prevY = inp.y;
@@ -674,19 +705,23 @@
       if (f.invuln > 0) f.invuln -= 1;
       if (f.noLedge > 0) f.noLedge -= 1;
       if (f.dropT > 0) f.dropT -= 1;
-      f.lcancel = inp.pressed.shield ? TECH_WINDOW : Math.max(0, f.lcancel - 1);
+      f.lcancel = raw.pressed.shield ? TECH_WINDOW : Math.max(0, f.lcancel - 1);
       if (f.state !== 'shield' && f.shield < P.SHIELD_MAX && f.state !== 'shieldbreak') f.shield = Math.min(P.SHIELD_MAX, f.shield + P.SHIELD_REGEN);
       f.dodgeInv = false;
       f.noGravity = false;
       f.pendingEvent = null;
+      const before = f.state;
+      const jumpsBefore = f.jumps;
       STATES[f.state](f, inp, w, d);
+      consumeBuffer(f, before, jumpsBefore);
+      for (const name of Object.keys(f.buf)) if (f.buf[name] > 0) f.buf[name] -= 1;
       const fixed = f.state === 'ledge' || f.state === 'ledgeclimb';
       if (!fixed) {
-        const before = f.state;
+        const stateBefore = f.state;
         move(f, w);
-        if (f.grounded && !f.wasGrounded && (before === 'air' || before === 'attack') && !f.noGravity) {
+        if (f.grounded && !f.wasGrounded && (stateBefore === 'air' || stateBefore === 'attack') && !f.noGravity) {
           if (f.state === 'air') land(f, w, 0);
-          else if (before === 'attack' && f.move && (f.move.air || f.move.helpless)) { const lag = f.move.landLag || (f.move.helpless ? 18 : 0); land(f, w, lag); }
+          else if (stateBefore === 'attack' && f.move && (f.move.air || f.move.helpless)) { const lag = f.move.landLag || (f.move.helpless ? 18 : 0); land(f, w, lag); }
         }
       }
       if (f.pendingEvent) emit(w, f.pendingEvent, f);
