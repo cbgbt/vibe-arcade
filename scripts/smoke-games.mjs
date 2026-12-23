@@ -9,7 +9,7 @@ import { CHROMIUM_ARGS, loadPlaywright } from './browser.mjs';
 import { checkMenu, collectPageErrors } from './smoke-menu.mjs';
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..');
-const ROUND_MODES = { 'moon-volley': ['rally', 'point'], 'rooftop-dash': ['run'], 'paint-panic': ['play'], 'kiro-bros': ['fight'] };
+const ROUND_MODES = { 'moon-volley': ['rally', 'point'], 'rooftop-dash': ['run'], 'paint-panic': ['play'], 'kiro-bros': ['fight'], 'bug-bash': ['play'] };
 // Games with their own title and select screens instead of the kit lobby: the keys that reach the round.
 const JOIN_KEYS = { 'kiro-bros': ['KeyJ', 'KeyJ', 'Numpad1'] };   // Title, Player 1 picks, Player 2 picks.
 const ROUND_TIMEOUT = 15000;    // ms from the join to the round: the lobby (3 s) and the count.

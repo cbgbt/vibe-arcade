@@ -1,0 +1,96 @@
+// sprites.js: the pixel art of Bug Bash, as rows of letters for Kit.sprite().
+//
+// The ships are Ghosty (Player 1) and Hook (Player 2), copied from
+// games/kiro-bros/sprites.js (a game folder must work alone); their outline
+// takes the color of the player. The three ranks of bugs are drawn for this
+// game. All art here is original.
+(() => {
+  const BB = (globalThis.BugBash = globalThis.BugBash || {});
+
+  const SHIPS = [
+    {
+      name: 'GHOSTY',
+      rows: [
+        '....OOOOOO....',
+        '..OOWWWWWWOO..',
+        '.OWWWWWWWWWWO.',
+        '.OWWWWWWWWWWO.',
+        'OWWWEEWWEEWWWO',
+        'OWWWEEWWEEWWWO',
+        'OWWWEEWWEEWWWO',
+        'OWWWWWWWWWWWWO',
+        'OWWWWPPPPWWWWO',
+        'OWWWWWWWWWWWWO',
+        'OSWWWWWWWWWWSO',
+        'OSSWWWWWWWWSSO',
+        'OSSSWWWWWWSSSO',
+        'OWSSWWWWWWSSWO',
+        'OWWSWWWWWWSWWO',
+        'OWW.OWWWWO.WWO',
+        '.OO..OOOOO.OO.',
+      ],
+      palette: { O: '#5b2bc4', W: '#f2ecff', S: '#cdbcf7', E: '#1a1030', P: '#ff8fd0' },
+    },
+    {
+      name: 'HOOK',
+      rows: [
+        '....OOOOOO....',
+        '..OOTTTTTTOO..',
+        '.OTTTTTTTTTTO.',
+        'OTTTTTTTTTTTTO',
+        'OTVVVVVVVVVVTO',
+        'OTVEEVVVVEEVTO',
+        'OTVVVVVVVVVVTO',
+        'OTTTTTTTTTTTTO',
+        'OTTTTTTTTTTHHO',
+        '.OTTTTTTTTHOOH',
+        '.OTTDDDDTTHO.H',
+        '.OTTTTTTTTHOHH',
+        '.OTTTTTTTTTHH.',
+        '.OTTTTTTTTTO..',
+        '..OTTO..OTTO..',
+        '.OOTTO..OTTOO.',
+        '.OOOOO..OOOOO.',
+      ],
+      palette: { O: '#0b6b5e', T: '#2fd1b8', V: '#10303a', E: '#fff27a', D: '#1aa08c', H: '#d9dce6' },
+    },
+  ];
+
+  // A hijacked ship: the same shape in the colors of an alarm.
+  const HIJACKED = { O: '#ff3b5c', W: '#ffc2cc', S: '#ff8fa3', E: '#3a0010', P: '#ffe066', T: '#ff8fa3', V: '#3a0010', D: '#ff5c7a', H: '#ffe0e6' };
+
+  // The bugs face up. Two frames each: the wings or legs move.
+  const BUGS = {
+    // The small bugs: syntax bugs, a green beetle.
+    bug: {
+      name: 'SYNTAX BUG',
+      frames: [
+        ['.a.....a.', '..a...a..', '..bbbbb..', '.bcbbbcb.', 'bbbdbdbbb', 'b.bbbbb.b', '..b...b..', '.b.....b.'],
+        ['..a...a..', '..a...a..', '..bbbbb..', '.bcbbbcb.', '.bbdbdbb.', 'bbbbbbbbb', '.b.b.b.b.', 'b.......b'],
+      ],
+      palette: { a: '#b9ff6b', b: '#46d16a', c: '#0d2a14', d: '#1f8a45' },
+    },
+    // The middle rank: race conditions, a moth with two pairs of wings out of step.
+    moth: {
+      name: 'RACE CONDITION',
+      frames: [
+        ['r...a.a...r', 'rr..aaa..rr', 'rrr.bbb.rrr', 'rrrrbcbrrrr', '.rrsbbbsrr.', '..rsbbbsr..', '...r.b.r...', '.....b.....'],
+        ['....a.a....', '.r..aaa..r.', '.rr.bbb.rr.', 'rrrrbcbrrrr', 'rrrsbbbsrrr', '.rr.bbb.rr.', '....b.b....', '...........'],
+      ],
+      palette: { a: '#ffd86b', b: '#ffe9b0', c: '#5a1020', r: '#ff4f6d', s: '#ffb0bd' },
+    },
+    // The top rank: hallucinations, a big eye that sees what is not there. It takes two hits.
+    boss: {
+      name: 'HALLUCINATION',
+      frames: [
+        ['..a.......a..', '...a.....a...', '..ppppppppp..', '.ppwwwwwwwpp.', 'ppwwwkkkwwwpp', 'ppwwwkkkwwwpp', '.ppwwwwwwwpp.', 'p.ppppppppp.p', 'p.p.p...p.p.p', '..p.......p..'],
+        ['..a.......a..', '...a.....a...', '..ppppppppp..', '.ppwwwwwwwpp.', 'ppwwkkkwwwwpp', 'ppwwkkkwwwwpp', '.ppwwwwwwwpp.', '..ppppppppp..', '.p.p.p.p.p.p.', 'p...........p'],
+      ],
+      palette: { a: '#ff8fd0', p: '#a36bff', w: '#f2ecff', k: '#ff3fa0' },
+      // After the first hit: the colors of a glitch.
+      hurt: { a: '#7af2ff', p: '#2fb8d1', w: '#e0fbff', k: '#ffcf3f' },
+    },
+  };
+
+  BB.ART = { SHIPS, HIJACKED, BUGS };
+})();
