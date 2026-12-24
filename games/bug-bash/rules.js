@@ -189,7 +189,7 @@
   const CURVE = {
     speed:     [0, 0.85, 0.18, 1.45],   // x110 px/s for flight and dives.
     diveEvery: [0, 2.0, -0.40, 0.55],   // s between two dives once the formation is full.
-    maxDivers: [0, 2, 1.3, 5],          // Dives at once (escorts not counted): 2, a 3rd at stage 4, a 4th at 5.
+    maxDivers: [0, 1, 1.5, 5],          // Dives at once (escorts not counted): 1 on stages 1-2, 2 at 4, 3 at 5, 4 at 6.
     shots:     [0, 1, 0.33, 3],         // Shots that one diver can fire; the fraction is the chance of one more.
     shotSpeed: [0, 100, 6, 150],       // px/s of an enemy shot.
     entryFire: [0.5, 0.2, 0.1, 0.5],    // Chance that an enemy fires once while it flies in: stage 2 on.
@@ -209,17 +209,28 @@
     const inGroup = (stage % 4) - (group === 0 ? 1 : 0);   // 0, 1, 2 are sprints; 3 is the bonus stage.
     let level = LEVEL.perGroup * group + LEVEL.perStage * inGroup;
     if (level > LEVEL.knee) level = LEVEL.knee + (level - LEVEL.knee) * LEVEL.late;
-    // Stage 1 teaches, so it is the same for two players.
-    return level + (players > 1 && stage > 1 ? LEVEL.twoPlayers : 0);
+    // Stage 1 teaches, so it is the same for two players. The two-player lift then comes in over
+    // stages 2, 4 and 5 (TWO_PLAYERS_RAMP), not all at once on stage 2.
+    return level + (players > 1 && stage > 1 ? LEVEL.twoPlayers * (TWO_PLAYERS_RAMP[stage] ?? 1) : 0);
   }
+
+  // The share of LEVEL.twoPlayers on the first sprints; from stage 6 on it is all of it.
+  const TWO_PLAYERS_RAMP = { 2: 0.3, 4: 0.5, 5: 0.8 };
 
   // Stage 1 teaches: fewer divers at once and more time between dives than CURVE gives at level 0.
   // Only stage 1 (for one or two players); CURVE starts again at stage 2.
   const STAGE_ONE = { maxDivers: 1, diveEvery: 2.6 };
+  // The first sprints after stage 1 bring their threats in over stages 2, 4 and 5 instead of all at
+  // once on stage 2. Stage 2: the beam (rarer) and fire during the fly-in; no 2nd shot yet. Stage 4: the
+  // 2nd shot starts at half its chance, and the dive gap shrinks a little less. `shotShare` scales the
+  // chance of the 2nd shot; `diveEvery` is the shortest dive gap there.
+  const STAGE_TWO = { diveEvery: 1.9, beamChance: 0.25, shotShare: 0 };
+  const STAGE_FOUR = { diveEvery: 1.85, shotShare: 0.5 };
 
   /** The difficulty of a stage: each pressure of CURVE at the stage's level. */
   function difficulty(stage, players = 1) {
     const level = stageLevel(stage, players);
+    const early = stage === 2 ? STAGE_TWO : stage === 4 ? STAGE_FOUR : {};
     const at = ([start, base, rise, limit]) => {
       if (level < start) return start === 0 ? base : 0;
       const v = base + rise * (level - start);
@@ -228,17 +239,17 @@
     return {
       level,
       speed: at(CURVE.speed),
-      diveEvery: stage === 1 ? STAGE_ONE.diveEvery : at(CURVE.diveEvery),
+      diveEvery: stage === 1 ? STAGE_ONE.diveEvery : Math.max(early.diveEvery || 0, at(CURVE.diveEvery)),
       maxDivers: stage === 1 ? STAGE_ONE.maxDivers : Math.floor(at(CURVE.maxDivers) + 1e-9),
       shots: Math.floor(at(CURVE.shots) + 1e-9),
       // The fraction of CURVE.shots is the chance that a diver gets one more shot, so the 2nd (and 3rd) shot
       // comes in over several stages, not all at once on one stage.
-      extraShot: at(CURVE.shots) - Math.floor(at(CURVE.shots) + 1e-9),
+      extraShot: (early.shotShare ?? 1) * (at(CURVE.shots) - Math.floor(at(CURVE.shots) + 1e-9)),
       shotSpeed: at(CURVE.shotSpeed),
       entryFire: at(CURVE.entryFire),
       breakOff: at(CURVE.breakOff),
       // No capture beam on stage 1: the beam is one of stage 2's new threats.
-      beamChance: stage === 1 ? 0 : 0.5,
+      beamChance: stage === 1 ? 0 : stage === 2 ? STAGE_TWO.beamChance : 0.5,
     };
   }
 
@@ -822,7 +833,8 @@
       const ship = shipAt(game, shot.x, shot.y, 1, 2);
       if (ship) {
         shot.gone = true;
-        hitShip(game, ship, shot.x, shot.kind, 'shot');
+        // The spawn grace stops every shot, also one that was already flying when the ship came in.
+        if (!(ship.safe > 0)) hitShip(game, ship, shot.x, shot.kind, 'shot');
       }
       if (shot.y > FIELD.height + 6) shot.gone = true;
     }
@@ -963,7 +975,7 @@
   }
 
   Object.assign(BB, {
-    DT, FIELD, SHIP, SHOT, LEVEL, CURVE, FAIR, STAGE_ONE, stageLevel, difficulty, ENTRY_VARIANTS, KINDS, FORMATION, BEAM, CAPTIVE_OFFSET, EXTRA_LIVES, CHALLENGE, BOSS_ESCORT_SCORES, PHASE_SECONDS,
+    DT, FIELD, SHIP, SHOT, LEVEL, CURVE, FAIR, STAGE_ONE, STAGE_TWO, STAGE_FOUR, TWO_PLAYERS_RAMP, stageLevel, difficulty, ENTRY_VARIANTS, KINDS, FORMATION, BEAM, CAPTIVE_OFFSET, EXTRA_LIVES, CHALLENGE, BOSS_ESCORT_SCORES, PHASE_SECONDS,
     seeded, isChallenge, createGame, step, stats, beamReach, slotPos, startDive, DIVING,
   });
 })();

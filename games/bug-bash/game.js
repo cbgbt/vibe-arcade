@@ -556,39 +556,54 @@ function drawCaptive(alpha) {
 // A ship in its spawn grace (no shot, crash or capture can take it) blinks gently: 2 times a second, between
 // full and half brightness, never gone. The blink stops when the grace ends.
 const GRACE_BLINK = { perSecond: 2, dim: 0.45 };
-const graceDim = (ship) => ship.safe > 0 && Math.floor(ship.safe * GRACE_BLINK.perSecond * 2) % 2 === 1;
+// Counted from the end of the grace, so the last part is dim and full brightness comes exactly when it ends.
+const graceDim = (ship) => ship.safe > 0 && Math.ceil(ship.safe * GRACE_BLINK.perSecond * 2) % 2 === 1;
 
 function drawShips(alpha) {
   const pair = game.ships.filter((ship) => ship.state === 'alive');
   const stacked = pair.length === 2 && overlapping(pair[0], pair[1], alpha);
-  // A double ship is drawn first, so a single ship over it shows whole. Two single ships: the one drawn on
-  // top is see-through while they overlap, so the one under it still shows.
-  for (const ship of [...game.ships].sort((a, b) => Number(b.dual) - Number(a.dual))) {
+  const singles = stacked && !pair.some((ship) => ship.dual);
+  // Two single ships on top of each other: the one in its spawn grace goes on top (else Player 2), drawn
+  // see-through, so the one under it shows; the ring of the one under it is drawn last, over both.
+  const top = singles ? (pair.find((ship) => ship.safe > 0 && !pair.every((other) => other.safe > 0)) || pair[1]) : null;
+  // A double ship is drawn first, so a single ship over it shows whole.
+  const order = [...game.ships].sort((a, b) => Number(b.dual) - Number(a.dual) || Number(a === top) - Number(b === top));
+  for (const ship of order) {
     if (ship.state !== 'alive') continue;
-    const over = stacked && !pair.some((other) => other.dual) && ship === pair[1] ? OVERLAP_ALPHA : 1;
-    ctx.globalAlpha = (graceDim(ship) ? GRACE_BLINK.dim : 1) * over;
+    ctx.globalAlpha = (graceDim(ship) ? GRACE_BLINK.dim : 1) * (ship === top ? OVERLAP_ALPHA : 1);
     drawShip(ship, alpha);
     ctx.globalAlpha = 1;
   }
-  // Ships pass through each other. While two overlap, each gets a ring in its player's color, drawn over
-  // both, and a small mark of that color above it, so each player finds their own ship at once.
-  const alive = game.ships.filter((ship) => ship.state === 'alive');
-  if (alive.length === 2 && overlapping(alive[0], alive[1], alpha)) {
-    for (const ship of alive) {
-      const x = Kit.feel.drawX(ship, alpha);
-      const xs = ship.dual ? [x - SHIP.width / 2 * ship.partnerSide, x + SHIP.width / 2 * ship.partnerSide] : [x];
-      xs.forEach((cx, i) => {
-        const owner = ship.dual && i === 1 ? ship.partner : ship.index;
-        const image = shipArt[owner].ring;
-        ctx.drawImage(image, Math.round(cx) - Math.floor(image.width / 2), SHIP.y - Math.floor(image.height / 2));
-      });
-      ctx.fillStyle = PLAYER_COLORS[ship.index];
-      const mx = Math.round(x);
-      ctx.fillRect(mx - 2, SHIP.y - 13, 5, 1);
-      ctx.fillRect(mx - 1, SHIP.y - 12, 3, 1);
-      ctx.fillRect(mx, SHIP.y - 11, 1, 1);
-    }
+  if (!stacked) return;
+  // While two ships overlap, each gets a ring in its player's color and a mark of that color above it.
+  for (const ship of [...pair].sort((a, b) => Number(b === top) - Number(a === top))) {
+    const x = shipDrawX(ship, alpha);
+    const xs = ship.dual ? [x - SHIP.width / 2 * ship.partnerSide, x + SHIP.width / 2 * ship.partnerSide] : [x];
+    xs.forEach((cx, i) => {
+      const owner = ship.dual && i === 1 ? ship.partner : ship.index;
+      const image = shipArt[owner].ring;
+      ctx.drawImage(image, Math.round(cx) - Math.floor(image.width / 2), SHIP.y - Math.floor(image.height / 2));
+    });
   }
+  // The marks never cover each other: closer than MARK_GAP, they stand side by side, left to right as the
+  // ships stand (Player 1 left when they are at the same place).
+  const [a, b] = [...pair].sort((p, q) => shipDrawX(p, alpha) - shipDrawX(q, alpha) || p.index - q.index);
+  const ax = shipDrawX(a, alpha);
+  const bx = shipDrawX(b, alpha);
+  const mid = (ax + bx) / 2;
+  const close = bx - ax < MARK_GAP;
+  drawMark(a, Math.round(close ? mid - MARK_GAP / 2 : ax));
+  drawMark(b, Math.round(close ? mid + MARK_GAP / 2 : bx));
+}
+
+const MARK_GAP = 8;   // px between the middles of the two marks, at the least.
+
+/** A small mark in the player's color above a ship: a down arrow 5 px wide. */
+function drawMark(ship, mx) {
+  ctx.fillStyle = PLAYER_COLORS[ship.index];
+  ctx.fillRect(mx - 2, SHIP.y - 13, 5, 1);
+  ctx.fillRect(mx - 1, SHIP.y - 12, 3, 1);
+  ctx.fillRect(mx, SHIP.y - 11, 1, 1);
 }
 
 const OVERLAP_ALPHA = 0.6;
@@ -599,8 +614,26 @@ function overlapping(a, b, alpha) {
   return Math.abs(Kit.feel.drawX(a, alpha) - Kit.feel.drawX(b, alpha)) < half(a) + half(b);
 }
 
-function drawShip(ship, alpha) {
+/**
+ * Where a ship is drawn. Two single ships closer than SPREAD px are drawn SPREAD px apart, each moved by at
+ * most SPREAD / 2 from its true place (Player 1 to the left when they are at the same place), so neither
+ * hides the other. Their hit boxes stay where the rules have them.
+ */
+function shipDrawX(ship, alpha) {
   const x = Kit.feel.drawX(ship, alpha);
+  const pair = game.ships.filter((other) => other.state === 'alive');
+  if (pair.length !== 2 || pair.some((other) => other.dual) || !pair.includes(ship)) return x;
+  const other = pair.find((o) => o !== ship);
+  const ox = Kit.feel.drawX(other, alpha);
+  const gap = Math.abs(x - ox);
+  if (gap >= SPREAD) return x;
+  const left = x < ox || (x === ox && ship.index < other.index);
+  return x + (left ? -1 : 1) * (SPREAD - gap) / 2;
+}
+const SPREAD = 8;
+
+function drawShip(ship, alpha) {
+  const x = shipDrawX(ship, alpha);
   if (ship.dual) {
     drawTurned(shipArt[ship.index].normal, x - SHIP.width / 2 * ship.partnerSide, SHIP.y, 0);
     drawTurned(shipArt[ship.partner].normal, x + SHIP.width / 2 * ship.partnerSide, SHIP.y, 0);

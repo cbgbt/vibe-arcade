@@ -33,11 +33,11 @@ function addEnemy(game, kind, fields) {
 }
 
 test('the fraction of a stage\'s shots is the chance of one more shot, from the game\'s rng', () => {
-  const d = BB.difficulty(4);
-  assert.ok(d.extraShot > 0.2 && d.extraShot < 0.8, `stage 4: ${d.extraShot}`);
+  const d = BB.difficulty(5);
+  assert.ok(d.extraShot > 0.2 && d.extraShot < 0.8, `stage 5: ${d.extraShot}`);
   const counts = [0, 0, 0, 0];
   for (let i = 0; i < 2000; i++) {
-    const game = arena([true, false], 4);
+    const game = arena([true, false], 5);
     game.rng = BB.seeded(1000 + i);
     const enemy = addEnemy(game, 'moth', {});
     BB.startDive(game, enemy, false);
@@ -47,7 +47,7 @@ test('the fraction of a stage\'s shots is the chance of one more shot, from the 
   const share = counts[2] / 2000;
   assert.ok(Math.abs(share - d.extraShot) < 0.04, `2 shots in ${share} of dives, chance ${d.extraShot}`);
   // The same seed gives the same shots.
-  const one = () => { const g = arena([true, false], 4); const e = addEnemy(g, 'moth', {}); BB.startDive(g, e, false); return e.shotsLeft; };
+  const one = () => { const g = arena([true, false], 5); const e = addEnemy(g, 'moth', {}); BB.startDive(g, e, false); return e.shotsLeft; };
   assert.equal(one(), one());
 });
 
@@ -128,4 +128,41 @@ test('a race condition hit tears the one ship in two halves; it never draws a wh
     const tilts = ctx.calls.filter((c) => c[0] === 'rotate').map((c) => c[1]);
     if (t > 0.3) assert.ok(tilts[0] < 0 && tilts[1] > 0, 'the halves tip outward');
   }
+});
+
+test('the spawn grace also stops a shot that was already flying when the ship came in', () => {
+  for (const safe of [1, 0]) {
+    const game = arena();
+    const ship = game.ships[0];
+    ship.safe = safe;
+    game.enemyShots.push({ x: ship.x, y: BB.SHIP.y - 8, vx: 0, vy: 120, kind: 'bug' });
+    let lost = false;
+    for (let i = 0; i < 20; i++) if (BB.step(game, [IDLE, IDLE]).some((e) => e.type === 'shipLost')) lost = true;
+    assert.equal(lost, !safe, `safe ${safe}`);
+    assert.equal(game.enemyShots.length, 0, 'the shot is gone either way');
+  }
+});
+
+test('the first sprints bring their threats in over stages 2, 4 and 5; the beam stays possible on stage 2', () => {
+  const d = (s, p = 1) => BB.difficulty(s, p);
+  assert.ok(d(2).beamChance > 0 && d(2).beamChance < d(4).beamChance, 'a rarer beam on stage 2');
+  assert.equal(d(2).extraShot, 0);
+  assert.ok(d(4).extraShot > 0 && d(4).extraShot < d(5).extraShot);
+  // Two players: the lift comes in steps over stages 2, 4 and 5, all of it from stage 6.
+  const lift = (s) => BB.stageLevel(s, 2) - BB.stageLevel(s, 1);
+  assert.ok(lift(2) > 0 && lift(2) < lift(4) && lift(4) < lift(5) && lift(5) < lift(6));
+  assert.ok(Math.abs(lift(6) - BB.LEVEL.twoPlayers) < 1e-9);
+});
+
+test('two ships at the same place are drawn apart, each with its own mark; the blink ends dim, then full', () => {
+  const game = readFileSync(join(DIR, 'game.js'), 'utf8');
+  const spread = Number(game.match(/const SPREAD = (\d+);/)[1]);
+  assert.ok(spread >= 8 && spread <= 10, 'apart enough to see both, close enough to stay true to the hit boxes');
+  assert.match(game, /const left = x < ox \|\| \(x === ox && ship\.index < other\.index\);/);
+  assert.match(game, /drawMark\(a, Math\.round\(close \? mid - MARK_GAP \/ 2 : ax\)\);/);
+  // The blink is counted from the end of the grace: the last part is dim.
+  const graceDim = (safe) => safe > 0 && Math.ceil(safe * 2 * 2) % 2 === 1;
+  assert.match(game, /Math\.ceil\(ship\.safe \* GRACE_BLINK\.perSecond \* 2\) % 2 === 1/);
+  assert.equal(graceDim(0.1), true);
+  assert.equal(graceDim(0), false);
 });

@@ -380,20 +380,22 @@ test('pressure rises across each group, dips after the bonus stage, and each gro
   }
 });
 
-test('stages 1 to 6 each bring a change a player can name, and clearly faster dives', () => {
+test('stages 1 to 6 each bring a change a player can name, and faster dives', () => {
   const d = Object.fromEntries([1, 2, 4, 5, 6, 8].map((s) => [s, BB.difficulty(s)]));
   assert.ok(d[1].entryFire === 0 && d[2].entryFire > 0, 'stage 2: fire during the fly-in');
-  assert.ok(d[2].maxDivers === 2 && d[4].maxDivers === 3, 'stage 4: a third diver');
+  assert.ok(d[1].maxDivers === 1 && d[2].maxDivers === 1 && d[4].maxDivers === 2 && d[5].maxDivers === 3, 'one more diver at a time on each of stages 4 and 5');
   assert.ok(d[4].breakOff === 0 && d[5].breakOff > 0, 'stage 5: divers that break off the fly-in');
   assert.ok(d[6].maxDivers === 4, 'stage 6: a fourth diver');
   // The 2nd shot of a dive comes in over stages 2 to 6 (the fraction is a chance), not all at once on stage 6.
   const shotsPerDive = (x) => x.shots + x.extraShot;
-  [2, 4, 5, 6].forEach((s, i) => assert.ok(shotsPerDive(d[s]) > shotsPerDive(d[[1, 2, 4, 5][i]]), `stage ${s}: more shots a dive`));
+  // Stage 2 has its new threats already (the beam and fly-in fire): the 2nd shot starts at stage 4.
+  assert.equal(d[2].extraShot, 0);
+  [4, 5, 6].forEach((s, i) => assert.ok(shotsPerDive(d[s]) > shotsPerDive(d[[2, 4, 5][i]]), `stage ${s}: more shots a dive`));
   assert.ok(shotsPerDive(d[6]) - shotsPerDive(d[5]) < 0.5, 'no jump of a whole shot from stage 5 to 6');
   const order = [1, 2, 4, 5, 6];
   order.slice(1).forEach((s, i) => {
     const p = order[i];
-    assert.ok(d[s].diveEvery <= d[p].diveEvery - 0.1, `stage ${s} dives at least 0.1 s more often than ${p}`);
+    assert.ok(d[s].diveEvery < d[p].diveEvery, `stage ${s} dives more often than ${p}`);
     assert.ok(d[s].speed >= d[p].speed + 0.04, `stage ${s} flies faster than ${p}`);
   });
   assert.ok(pressure(8) > pressure(4) + 0.5 && pressure(8) < pressure(6), 'stage 8: harder than 4, a breather after 6');
