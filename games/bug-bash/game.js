@@ -687,7 +687,7 @@ function drawReady() {
   if (!joined.length) {
     const rows = [['boss', 'HALLUCINATION', '150', '#a36bff'], ['moth', 'RACE CONDITION', '80', '#ff4f6d'], ['bug', 'SYNTAX BUG', '50', '#46d16a']];
     rows.forEach(([kind, name, points, color], i) => {
-      const y = 36 + i * 10;
+      const y = 41 + i * 10;  // A clear gap under the title's shadow, and above the 1 PLAYER choice.
       const frame = Math.floor(clock / FLAP_SECONDS) % 2;
       drawTurned(bugArt[kind].frames[frame], 98, y, 0);
       Kit.text(ctx, name, 112, y - 3, { color, shadow: '#000' });
