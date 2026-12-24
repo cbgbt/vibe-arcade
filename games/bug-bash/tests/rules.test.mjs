@@ -302,3 +302,139 @@ test('two ships on the row do not pass through each other', () => {
   for (let i = 0; i < 120; i++) BB.step(game, [{ x: 1, fire: false }, { x: -1, fire: false }]);
   assert.ok(b.x - a.x >= BB.SHIP.width * 1.5 - 1e-9, `${a.x} ${b.x}`);
 });
+
+// ------------------------------------------------------------- difficulty
+
+/** A sum of the pressures of a stage, for comparing two stages: bigger is harder. */
+function pressure(stage, players = 1) {
+  const d = BB.difficulty(stage, players);
+  return d.speed + 1 / d.diveEvery + d.maxDivers / 2 + d.shots / 2 + d.shotSpeed / 100 + d.entryFire * 4 + d.breakOff * 4;
+}
+
+const sprints = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => from + i).filter((s) => !BB.isChallenge(s));
+
+test('stage 1 teaches: slow, few divers, one shot a dive, no fly-in fire, for one or two players', () => {
+  for (const players of [1, 2]) {
+    const d = BB.difficulty(1, players);
+    assert.equal(d.entryFire, 0);
+    assert.equal(d.breakOff, 0);
+    assert.equal(d.shots, 1);
+    assert.ok(d.maxDivers <= 2 && d.speed <= 0.9 && d.diveEvery >= 1.8 && d.shotSpeed <= 100, JSON.stringify(d));
+  }
+  // In play: no enemy fires while the formation fills.
+  for (let seed = 1; seed <= 6; seed++) {
+    const game = BB.createGame({ players: [true, false], rng: BB.seeded(seed) });
+    game.ships[0].reserve = 50;
+    const rng = BB.seeded(seed + 99);
+    while (game.stage === 1 && game.time < 60) {
+      const events = BB.step(game, [BB.bot(game, 0, rng)]);
+      if (!game.settled) assert.ok(!events.some((e) => e.type === 'enemyShot'), `seed ${seed}: a shot during the stage 1 fly-in`);
+    }
+  }
+});
+
+test('stage 2 adds fly-in fire, and one new pressure comes at a time after it', () => {
+  assert.ok(BB.difficulty(2).entryFire > 0);
+  assert.equal(BB.difficulty(2).breakOff, 0);
+  const firstStage = (key) => sprints(1, 40).find((s) => BB.difficulty(s)[key] > 0);
+  assert.equal(firstStage('entryFire'), 2);
+  assert.ok(firstStage('breakOff') > 4, 'break-off divers come after the first bonus stage');
+});
+
+test('pressure rises across each group, dips after the bonus stage, and each group starts harder than the last', () => {
+  for (const players of [1, 2]) {
+    for (let start = 4; start <= 60; start += 4) {
+      const [a, b, c] = [start, start + 1, start + 2];
+      assert.ok(pressure(a, players) < pressure(b, players) && pressure(b, players) < pressure(c, players) || BB.stageLevel(c, players) > 4.5,
+        `stages ${a}-${c} rise (${players}p)`);
+      assert.ok(BB.stageLevel(a, players) < BB.stageLevel(a - 2, players), `stage ${a} starts below the peak before the bonus stage ${a - 1}`);
+      assert.ok(BB.stageLevel(a, players) > BB.stageLevel(start === 4 ? 1 : a - 4, players), `stage ${a} starts harder than the last group`);
+    }
+  }
+});
+
+test('two players get a harder curve than one, from stage 2 on', () => {
+  assert.equal(BB.stageLevel(1, 2), BB.stageLevel(1, 1));
+  for (const s of sprints(2, 30)) assert.ok(BB.stageLevel(s, 2) > BB.stageLevel(s, 1));
+});
+
+test('stages 20 and 50 are finite, within the fair limits and harder than 10', () => {
+  for (const stage of [20, 50]) {
+    const d = BB.difficulty(stage);
+    for (const v of Object.values(d)) assert.ok(Number.isFinite(v));
+    assert.ok(pressure(stage) > pressure(10) + 0.5, `stage ${stage} is harder than 10`);
+    assert.ok(d.speed <= 1.45 && d.diveEvery >= 0.55 && d.maxDivers <= 5 && d.shots <= 3 && d.shotSpeed <= 150);
+  }
+  assert.ok(pressure(50) >= pressure(20));
+  // Playable: the bot (with many ships) clears each within the stage limit on most seeds.
+  for (const stage of [20, 50]) {
+    let cleared = 0;
+    for (let seed = 1; seed <= 6; seed++) {
+      const game = BB.createGame({ players: [true, false], rng: BB.seeded(seed), stage });
+      game.ships[0].reserve = 99;
+      playBot(BB, game, seed, 90 * 60, (g) => g.stage !== stage);
+      if (game.stage !== stage) cleared += 1;
+    }
+    assert.ok(cleared >= 4, `stage ${stage}: the bot cleared ${cleared} of 6`);
+  }
+});
+
+test('a bonus stage has no enemy fire at any level', () => {
+  for (const stage of [3, 19, 51]) {
+    const game = BB.createGame({ players: [true, true], rng: BB.seeded(stage), stage });
+    const { counts } = playBot(BB, game, stage, 60 * 60, (g) => g.stage !== stage);
+    assert.equal(counts.enemyShot || 0, 0, `stage ${stage}`);
+    assert.equal(counts.dive || 0, 0, `stage ${stage}`);
+  }
+});
+
+test('fair: no fire from too low, a cap on shots, always a gap, and a fresh ship is not shot at once', () => {
+  for (const players of [[true, false], [true, true]]) {
+    for (const stage of [2, 8, 16, 30]) {
+      const game = BB.createGame({ players, rng: BB.seeded(stage * 7), stage });
+      game.ships.forEach((ship) => { ship.reserve = 99; });
+      const rngs = players.map((_, i) => BB.seeded(stage + i));
+      const respawned = [-99, -99];
+      let steps = 0;
+      while (game.stage === stage && steps < 60 * 60) {
+        const before = game.enemyShots.length;
+        const events = BB.step(game, players.map((_, i) => BB.bot(game, i, rngs[i])));
+        steps += 1;
+        for (const shot of game.enemyShots.slice(before)) assert.ok(shot.y <= BB.FAIR.lowestFireY + 4 + shot.vy * BB.DT, `a shot from y ${shot.y}`);
+        assert.ok(game.enemyShots.length <= BB.FAIR.maxShots);
+        // A gap a ship fits through, in the band of shots that can still reach the ship row.
+        const xs = game.enemyShots.filter((s) => s.y > 100).map((s) => s.x).concat([BB.FIELD.left, BB.FIELD.right]).sort((a, b) => a - b);
+        assert.ok(xs.some((x, i) => i > 0 && x - xs[i - 1] >= BB.SHIP.hitW + 4), 'a gap between enemy shots');
+        for (const e of events) {
+          if (e.type === 'respawn') respawned[e.player] = game.time;
+          if (e.type === 'shipLost' && e.why === 'hit') assert.ok(game.time - respawned[e.player] > 0.5, `stage ${stage}: a ship hit ${(game.time - respawned[e.player]).toFixed(2)} s after it came in`);
+        }
+      }
+    }
+  }
+  // A ship inside its grace time is not fired at.
+  const game = arena();
+  game.ships[0].safe = 1;
+  const enemy = addEnemy(game, 'moth', { state: 'dive', x: game.ships[0].x, y: 80, shotsLeft: 3 });
+  stepUntil(game, [IDLE], () => enemy.y > 110, 60);
+  assert.equal(game.enemyShots.length, 0);
+});
+
+test('fair: a ship that moves away when a beam starts is not caught', () => {
+  for (const dir of [-1, 1]) {
+    const game = arena();
+    const ship = game.ships[0];
+    const boss = addEnemy(game, 'boss', { state: 'beam', x: ship.x, y: BB.BEAM.y, beam: { t: 0, caught: null } });
+    const events = stepUntil(game, [{ x: dir, fire: false }], () => boss.state !== 'beam', 400);
+    assert.ok(!events.some((event) => event.type === 'captured'), `moving ${dir}`);
+  }
+});
+
+test('the same seed gives the same run at a late stage with all pressures on', () => {
+  const run = () => {
+    const game = BB.createGame({ players: [true, true], rng: BB.seeded(7), stage: 18 });
+    const { counts, steps } = playBot(BB, game, 7, 60 * 40);
+    return JSON.stringify({ counts, steps, scores: game.ships.map((ship) => ship.score), x: game.ships.map((ship) => ship.x) });
+  };
+  assert.equal(run(), run());
+});

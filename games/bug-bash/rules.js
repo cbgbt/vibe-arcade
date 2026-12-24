@@ -113,10 +113,34 @@
   })();
 
   // The waves of a stage: [path, spawn spacing in s, members as [kind, row, column]].
+  // Entry patterns, one per sprint in turn from stage 4: 'mirror' swaps left
+  // and right; 'split' sends each one-path wave in from both sides at once,
+  // half on each, so two streams cross the field.
+  const ENTRY_VARIANTS = [
+    { mirror: false, split: false }, { mirror: true, split: false },
+    { mirror: false, split: true }, { mirror: true, split: true },
+  ];
+
+  /** The entry pattern of a sprint: stage 1 the plain one, stage 2 its mirror, then all four in turn. */
+  function entryVariant(stage) {
+    if (stage < 4) return ENTRY_VARIANTS[stage === 2 ? 1 : 0];
+    const sprint = stage - Math.floor(stage / 4);   // Counts sprints only.
+    return ENTRY_VARIANTS[sprint % ENTRY_VARIANTS.length];
+  }
+
   function formationWaves(stage) {
-    const flip = stage % 2 === 0;
+    const variant = entryVariant(stage);
+    const flip = variant.mirror;
     const L = (name) => (flip ? name.replace('Left', 'Right') : name);
     const R = (name) => (flip ? name.replace('Right', 'Left') : name);
+    const other = (name) => (name.includes('Left') ? name.replace('Left', 'Right') : name.replace('Right', 'Left'));
+    const split = (wave) => (variant.split && wave.length === 1
+      ? [[wave[0][0], wave[0][1].filter((_, i) => i % 2 === 0)], [other(wave[0][0]), wave[0][1].filter((_, i) => i % 2 === 1)]]
+      : wave);
+    return formationWavesOf(L, R).map(split);
+  }
+
+  function formationWavesOf(L, R) {
     return [
       [[L('topLeft'), [['moth', 1, 4], ['moth', 1, 5], ['moth', 2, 4], ['moth', 2, 5]]],
         [R('topRight'), [['bug', 3, 4], ['bug', 3, 5], ['bug', 4, 4], ['bug', 4, 5]]]],
@@ -144,14 +168,61 @@
 
   // ------------------------------------------------------------- the game
 
-  /** The difficulty of a stage: faster enemies, more dives, more shots. */
-  function difficulty(stage) {
-    const s = stage - 1;
+  // ------------------------------------------------------------- difficulty
+  //
+  // Each stage has a level. Stages come in groups of 4: three sprints and a
+  // bonus stage (1, 2, [3]; 4, 5, 6, [7]; 8, 9, 10, [11] ...). Inside a group
+  // the level rises by LEVEL.perStage; the next group starts LEVEL.perGroup
+  // above the last group's start, which is a little below the last group's
+  // peak: a breather after each bonus stage, but each start harder than the
+  // one before. Two players add LEVEL.twoPlayers, since two ships shoot twice
+  // as much of a wave down while it flies in.
+  const LEVEL = { perStage: 0.3, perGroup: 0.5, twoPlayers: 0.25 };
+
+  // Each pressure, by level: [level it starts at, value there, rise per level, fair limit].
+  // A pressure is off (its value at start) below its start level. Tune here.
+  const CURVE = {
+    speed:     [0, 0.85, 0.12, 1.45],   // x110 px/s for flight and dives.
+    diveEvery: [0, 2.0, -0.45, 0.55],   // s between two dives once the formation is full.
+    maxDivers: [0, 2, 1.2, 5],          // Dives at once (escorts not counted).
+    shots:     [0.5, 1, 1.0, 3],          // Shots that one diver can fire.
+    shotSpeed: [0.5, 100, 12, 150],     // px/s of an enemy shot.
+    entryFire: [0.5, 0.12, 0.12, 0.5],  // Chance that an enemy fires once while it flies in. Stage 2 on.
+    breakOff:  [1.0, 0.1, 0.12, 0.35],  // Chance that an enemy dives at the end of its fly-in, without going to its slot.
+  };
+
+  // Fairness limits, the same on every stage.
+  const FAIR = {
+    lowestFireY: 115,   // No enemy fires from lower than this: a shot has 55 px (0.37 s at the fastest) to be dodged.
+    maxShots: 6,        // Enemy shots on screen at once. 6 shots in a 200 px field always leave a gap a ship fits in.
+    spawnGrace: 1.2,    // s after a ship comes in in which no enemy fires at it.
+  };
+
+  /** The level of a stage, for `players` players (1 or 2). */
+  function stageLevel(stage, players = 1) {
+    const group = Math.floor(stage / 4);
+    const inGroup = stage % 4;        // 0, 1, 2 are sprints; 3 is the bonus stage.
+    // Stage 1 teaches, so it is the same for two players.
+    return LEVEL.perGroup * group + LEVEL.perStage * inGroup + (players > 1 && stage > 1 ? LEVEL.twoPlayers : 0);
+  }
+
+  /** The difficulty of a stage: each pressure of CURVE at the stage's level. */
+  function difficulty(stage, players = 1) {
+    const level = stageLevel(stage, players);
+    const at = ([start, base, rise, limit]) => {
+      if (level < start) return start === 0 ? base : 0;
+      const v = base + rise * (level - start);
+      return rise < 0 ? Math.max(limit, v) : Math.min(limit, v);
+    };
     return {
-      speed: Math.min(1.5, 1 + 0.05 * s),
-      diveEvery: Math.max(0.45, 1.7 - 0.12 * s),
-      maxDivers: Math.min(6, 2 + Math.floor(s / 2)),
-      shots: Math.min(3, 1 + Math.floor(s / 3)),
+      level,
+      speed: at(CURVE.speed),
+      diveEvery: at(CURVE.diveEvery),
+      maxDivers: Math.floor(at(CURVE.maxDivers)),
+      shots: Math.max(1, Math.floor(at(CURVE.shots))),
+      shotSpeed: level < CURVE.shotSpeed[0] ? CURVE.shotSpeed[1] : at(CURVE.shotSpeed),
+      entryFire: at(CURVE.entryFire),
+      breakOff: at(CURVE.breakOff),
       beamChance: 0.5,
     };
   }
@@ -194,7 +265,7 @@
   function startStage(game) {
     game.stage += 1;
     game.challenge = isChallenge(game.stage);
-    game.diff = difficulty(game.stage);
+    game.diff = difficulty(game.stage, game.ships.filter((ship) => ship.playing).length);
     game.phase = 'intro';
     game.phaseTime = 0;
     game.enemies = [];
@@ -340,10 +411,10 @@
     const formed = game.enemies.filter((enemy) => enemy.state === 'form');
     const left = game.enemies.length;
     const divers = game.enemies.filter((enemy) => DIVING.has(enemy.state) && !enemy.leader).length;
-    const every = left <= 6 ? Math.min(game.diff.diveEvery, 0.5) : game.diff.diveEvery;
+    const every = left <= 6 ? Math.min(game.diff.diveEvery, 0.8) : game.diff.diveEvery;
     game.diveTimer += DT;
     if (game.diveTimer < every || !formed.length || !liveShips(game).length) return;
-    if (divers >= (left <= 6 ? left : game.diff.maxDivers)) return;
+    if (divers >= (left <= 6 ? Math.min(left, game.diff.maxDivers + 1) : game.diff.maxDivers)) return;   // The last few dive more, one more at once than the stage allows.
     game.diveTimer = 0;
     // The top rank is only 4 of 40, so it is picked more often than its share: the beam is the heart of the game.
     const bosses = formed.filter((other) => other.kind === 'boss');
@@ -372,6 +443,24 @@
     const vx = clamp(((ship.x - enemy.x) * ENEMY_SHOT.speed) / dy, -ENEMY_SHOT.maxVx, ENEMY_SHOT.maxVx);
     game.enemyShots.push({ x: enemy.x, y: enemy.y + 4, vx, vy: ENEMY_SHOT.speed });
     emit(game, { type: 'enemyShot' });
+  }
+
+  /**
+   * Fire a shot from `enemy` within the fairness limits: not in a bonus
+   * stage, not past the cap on screen, not at a ship that just came in, and
+   * at the stage's shot speed (the aim stays the same: both parts scale).
+   */
+  function fireAt(game, enemy) {
+    if (game.challenge || game.enemyShots.length >= FAIR.maxShots || enemy.y >= FAIR.lowestFireY) return;
+    const ship = nearestShip(game, enemy.x);
+    if (!ship || ship.safe > 0) return;
+    const before = game.enemyShots.length;
+    enemyFire(game, enemy);
+    const shot = game.enemyShots[before];
+    if (!shot) return;
+    const k = game.diff.shotSpeed / ENEMY_SHOT.speed;
+    shot.vx *= k;
+    shot.vy *= k;
   }
 
   /** One step of an enemy that dives: the loop out, the fall at a ship, the beam, the way back. */
@@ -405,12 +494,12 @@
     enemy.x = clamp(enemy.x + enemy.vx * DT, FIELD.left + 4, FIELD.right - 4);
     enemy.y += enemy.vy * DT;
     enemy.angle = (Math.atan2(enemy.vy, enemy.vx) * 180) / Math.PI;
-    if (enemy.shotsLeft > 0 && enemy.y > 50 && enemy.y < 125) {
+    if (enemy.shotsLeft > 0 && enemy.y > 50 && enemy.y < FAIR.lowestFireY) {
       enemy.shotTimer -= DT;
       if (enemy.shotTimer <= 0) {
         enemy.shotsLeft -= 1;
         enemy.shotTimer = 0.3;
-        if (game.rng() < 0.8) enemyFire(game, enemy);
+        if (game.rng() < 0.8) fireAt(game, enemy);
       }
     }
     if (enemy.y > FIELD.height + 12) {
@@ -474,11 +563,20 @@
 
   /** One step of all enemies. */
   function stepEnemies(game) {
-    const speed = 110 * game.diff.speed;
+    // The last few of a stage fly faster: pressure rises as enemies run out.
+    const speed = 110 * game.diff.speed * (!game.challenge && game.settled && game.enemies.length <= 6 ? 1.2 : 1);
     for (const enemy of game.enemies) {
       enemy.t += DT;
       if (enemy.state === 'enter') {
-        if (follow(enemy, speed * DT)) enemy.state = 'toSlot';
+        // Fly-in fire: one shot, at most, from an enemy on its way in.
+        if (enemy.entryShot === undefined) enemy.entryShot = game.rng() < game.diff.entryFire;
+        if (enemy.entryShot && enemy.y > 40 && enemy.y < FAIR.lowestFireY - 10 && enemy.pi > 20) { enemy.entryShot = false; fireAt(game, enemy); }
+        if (follow(enemy, speed * DT)) {
+          enemy.state = 'toSlot';
+          // Break-off: at the end of its fly-in, it dives at a ship instead, while there is room for one more diver.
+          const divers = game.enemies.filter((other) => DIVING.has(other.state) && !other.leader).length;
+          if (!game.challenge && liveShips(game).length && divers < game.diff.maxDivers && game.rng() < game.diff.breakOff) startDive(game, enemy, false);
+        }
       } else if (enemy.state === 'toSlot' || enemy.state === 'return') {
         const [sx, sy] = slotPos(game, enemy.row, enemy.column);
         if (moveTo(enemy, sx, sy, speed * 1.1)) { enemy.state = 'form'; enemy.angle = -90; }
@@ -503,9 +601,9 @@
         if (leader.state === 'peel' || leader.state === 'dive') {
           moveTo(enemy, leader.x + enemy.offset[0], leader.y + enemy.offset[1], speed * 1.6);
           enemy.angle = leader.angle;
-          if (leader.state === 'dive' && enemy.shotsLeft > 0 && enemy.y > 50 && enemy.y < 125) {
+          if (leader.state === 'dive' && enemy.shotsLeft > 0 && enemy.y > 50 && enemy.y < FAIR.lowestFireY) {
             enemy.shotTimer -= DT;
-            if (enemy.shotTimer <= 0) { enemy.shotsLeft -= 1; enemy.shotTimer = 0.35; if (game.rng() < 0.6) enemyFire(game, enemy); }
+            if (enemy.shotTimer <= 0) { enemy.shotsLeft -= 1; enemy.shotTimer = 0.35; if (game.rng() < 0.6) fireAt(game, enemy); }
           }
         } else {
           enemy.leader = null;
@@ -561,15 +659,21 @@
   function stepShip(game, ship, input) {
     if (ship.state === 'waiting') {
       ship.respawn += DT;
-      const quiet = !game.enemies.some((enemy) => DIVING.has(enemy.state)) && !(game.captive && game.captive.state === 'pulled');
-      if ((ship.respawn >= RESPAWN.wait && quiet) || ship.respawn >= RESPAWN.max || game.phase === 'intro') {
+      const quiet = !game.enemies.some((enemy) => DIVING.has(enemy.state)) && !(game.captive && game.captive.state === 'pulled') && game.enemyShots.length === 0;
+      // After the longest wait it comes in anyway, but never into a shot or a diver about to reach the row.
+      const x = startX(ship.index, game.ships.filter((s) => s.playing).length);
+      const near = (o) => o.y > SHIP.y - 60 && Math.abs(o.x - x) < 24;
+      const clear = !game.enemyShots.some(near) && !game.enemies.some((enemy) => DIVING.has(enemy.state) && near(enemy));
+      if ((ship.respawn >= RESPAWN.wait && quiet) || (ship.respawn >= RESPAWN.max && clear) || game.phase === 'intro') {
         ship.state = 'alive';
+        ship.safe = FAIR.spawnGrace;
         ship.x = startX(ship.index, game.ships.filter((s) => s.playing).length);
         emit(game, { type: 'respawn', player: ship.index });
       }
       return;
     }
     if (ship.state !== 'alive') return;
+    if (ship.safe > 0) ship.safe -= DT;
     const half = ship.dual ? SHIP.width : SHIP.width / 2;
     ship.x = clamp(ship.x + (input.x || 0) * SHIP.speed * DT, FIELD.left + half, FIELD.right - half);
     // Two ships on one row do not pass through each other, so that neither hides the other.
@@ -845,7 +949,7 @@
   }
 
   Object.assign(BB, {
-    DT, FIELD, SHIP, SHOT, KINDS, FORMATION, BEAM, CAPTIVE_OFFSET, EXTRA_LIVES, CHALLENGE, BOSS_ESCORT_SCORES, PHASE_SECONDS,
+    DT, FIELD, SHIP, SHOT, LEVEL, CURVE, FAIR, stageLevel, difficulty, ENTRY_VARIANTS, KINDS, FORMATION, BEAM, CAPTIVE_OFFSET, EXTRA_LIVES, CHALLENGE, BOSS_ESCORT_SCORES, PHASE_SECONDS,
     seeded, isChallenge, createGame, step, stats, beamReach, slotPos, startDive, DIVING,
   });
 })();
