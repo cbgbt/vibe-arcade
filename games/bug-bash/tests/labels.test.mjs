@@ -162,8 +162,11 @@ test('a capture fits whole: CONTEXT HIJACKED, BY and the sprite, and the tip', (
     { text: 'CONTEXT LOST', priority: p.minor },
     { text: 'CONTEXT HIJACKED', priority: p.capture },
     { text: 'BY', priority: p.cause, icon: 'boss', height: 11 },
-    ...[...GAME_JS.matchAll(/panelNote\(player, '([^']+)'/g)].map((m) => ({ text: m[1], priority: p.capture })),
+    ...[...GAME_JS.matchAll(/panelNote\(player, '([^']+)'[^\n]*?priority: NOTE\.(\w+)[^\n]*\);/g)].map((m) => ({ text: m[1], priority: p[m[2]], ...(/icon: 'boss'/.test(m[0]) ? { icon: 'boss', height: 11 } : {}) })),
   ];
   const shown = [...NOTES.layout(queue)].map((item) => item.note.text);
-  assert.deepEqual(shown, ['CONTEXT HIJACKED', 'BY', 'SHOOT ITS BUG WHEN IT DIVES']);
+  assert.deepEqual(shown, ['CONTEXT HIJACKED', 'BY', 'SHOOT', 'AS IT DIVES']);
+  // Once CONTEXT HIJACKED and BY are gone (2 s), DO NOT HIT YOUR SHIP has room.
+  const later = [...NOTES.layout(queue.filter((n) => n.text !== 'CONTEXT HIJACKED' && n.text !== 'BY'))].map((item) => item.note.text);
+  assert.ok(later.includes('DO NOT HIT YOUR SHIP'), later.join(' / '));
 });

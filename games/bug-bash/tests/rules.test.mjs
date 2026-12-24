@@ -293,14 +293,40 @@ test('the same seed gives the same run', () => {
   assert.notEqual(JSON.stringify({ steps, x: other.ships.map((ship) => ship.x) }), JSON.stringify({ steps: JSON.parse(run()).steps, x: JSON.parse(run()).x }));
 });
 
-test('two ships on the row do not pass through each other', () => {
+test('two ships pass through each other, single and double', () => {
   const game = BB.createGame({ players: [true, true], rng: BB.seeded(1) });
-  for (let i = 0; i < 120; i++) BB.step(game, [{ x: 1, fire: false }, { x: -1, fire: false }]);
+  game.phase = 'play';
   const [a, b] = game.ships;
-  assert.ok(b.x - a.x >= BB.SHIP.width - 1e-9, `${a.x} ${b.x}`);
-  b.dual = true;
-  for (let i = 0; i < 120; i++) BB.step(game, [{ x: 1, fire: false }, { x: -1, fire: false }]);
-  assert.ok(b.x - a.x >= BB.SHIP.width * 1.5 - 1e-9, `${a.x} ${b.x}`);
+  const start = b.x - a.x;
+  for (let i = 0; i < 200; i++) BB.step(game, [{ x: 1, fire: false }, { x: -1, fire: false }]);
+  assert.ok(a.x > b.x, `they crossed: ${a.x} ${b.x}, ${start} apart before`);
+  b.dual = true; b.partner = 1; b.partnerSide = 1;
+  for (let i = 0; i < 200; i++) BB.step(game, [{ x: -1, fire: false }, { x: 1, fire: false }]);
+  assert.ok(a.x < b.x, `a double ship too: ${a.x} ${b.x}`);
+});
+
+test('with the ships on top of each other, one shot or one crash takes one ship, and a beam the nearer one', () => {
+  const stack = () => {
+    const game = BB.createGame({ players: [true, true], rng: BB.seeded(1) });
+    game.phase = 'play'; game.waveIndex = game.waves.length; game.spawnQueue = []; game.diveTimer = -1e9;
+    game.ships.forEach((s) => { s.safe = 0; });
+    game.ships[0].x = 150; game.ships[1].x = 152;
+    return game;
+  };
+  let game = stack();
+  game.enemyShots.push({ x: 151, y: BB.SHIP.y - 8, vx: 0, vy: 120, kind: 'bug' });
+  let lost = stepUntil(game, [IDLE, IDLE], () => false, 20).filter((e) => e.type === 'shipLost');
+  assert.equal(lost.length, 1);
+  game = stack();
+  addEnemy(game, 'moth', { x: 151, y: BB.SHIP.y, state: 'dive' });
+  lost = BB.step(game, [IDLE, IDLE]).filter((e) => e.type === 'shipLost');
+  assert.equal(lost.length, 1);
+  for (const [bx, want] of [[149, 0], [153, 1]]) {
+    game = stack();
+    addEnemy(game, 'boss', { x: bx, y: 90, state: 'beam', beam: { t: BB.BEAM.grow + 0.1, caught: null } });
+    const cap = BB.step(game, [IDLE, IDLE]).find((e) => e.type === 'captured');
+    assert.equal(cap.player, want, `beam at ${bx}`);
+  }
 });
 
 // ------------------------------------------------------------- difficulty

@@ -181,7 +181,7 @@
   // getting harder, slowly, until each pressure reaches its fair limit
   // (about stage 30). Two players add LEVEL.twoPlayers from stage 2, since
   // two ships shoot twice as much of a wave down while it flies in.
-  const LEVEL = { perStage: 0.55, perGroup: 1.0, knee: 2.4, late: 0.5, twoPlayers: 0.25 };
+  const LEVEL = { perStage: 0.55, perGroup: 1.0, knee: 2.4, late: 0.5, twoPlayers: 1.2 };   // twoPlayers was 0.25 while the ships blocked each other.
 
   // Each pressure, by level: [level it starts at, value there, rise per level, fair limit].
   // A pressure is off (0) below its start level. Levels: stage 1 = 0, 2 = 0.55,
@@ -213,6 +213,10 @@
     return level + (players > 1 && stage > 1 ? LEVEL.twoPlayers : 0);
   }
 
+  // Stage 1 teaches: fewer divers at once and more time between dives than CURVE gives at level 0.
+  // Only stage 1 (for one or two players); CURVE starts again at stage 2.
+  const STAGE_ONE = { maxDivers: 1, diveEvery: 2.6 };
+
   /** The difficulty of a stage: each pressure of CURVE at the stage's level. */
   function difficulty(stage, players = 1) {
     const level = stageLevel(stage, players);
@@ -224,8 +228,8 @@
     return {
       level,
       speed: at(CURVE.speed),
-      diveEvery: at(CURVE.diveEvery),
-      maxDivers: Math.floor(at(CURVE.maxDivers) + 1e-9),
+      diveEvery: stage === 1 ? STAGE_ONE.diveEvery : at(CURVE.diveEvery),
+      maxDivers: stage === 1 ? STAGE_ONE.maxDivers : Math.floor(at(CURVE.maxDivers) + 1e-9),
       shots: Math.floor(at(CURVE.shots) + 1e-9),
       // The fraction of CURVE.shots is the chance that a diver gets one more shot, so the 2nd (and 3rd) shot
       // comes in over several stages, not all at once on one stage.
@@ -548,7 +552,9 @@
     }
     const full = beam.t > BEAM.grow && beam.t < BEAM.grow + BEAM.hold;
     if (full && !game.captive) {
-      const ship = liveShips(game).find((s) => !s.dual && !(s.safe > 0) && Math.abs(s.x - enemy.x) < BEAM.halfWidth);   // Not in its spawn grace.
+      // The single ship nearest the beam's middle (two may overlap), not in its spawn grace.
+      const ship = liveShips(game).filter((s) => !s.dual && !(s.safe > 0) && Math.abs(s.x - enemy.x) < BEAM.halfWidth)
+        .sort((a, b) => Math.abs(a.x - enemy.x) - Math.abs(b.x - enemy.x))[0];
       if (ship) {
         beam.caught = ship.index;
         game.captive = { owner: ship.index, x: ship.x, y: SHIP.y, state: 'pulled', spin: 0, captor: enemy.id };
@@ -689,16 +695,8 @@
     if (ship.safe > 0) ship.safe -= DT;
     const half = ship.dual ? SHIP.width : SHIP.width / 2;
     ship.x = clamp(ship.x + (input.x || 0) * SHIP.speed * DT, FIELD.left + half, FIELD.right - half);
-    // Two ships on one row do not pass through each other, so that neither hides the other.
-    for (const other of game.ships) {
-      if (other === ship || other.state !== 'alive') continue;
-      const gap = half + (other.dual ? SHIP.width : SHIP.width / 2);
-      if (Math.abs(ship.x - other.x) < gap) {
-        const side = ship.x < other.x || (ship.x === other.x && ship.index === 0) ? -1 : 1;
-        ship.x = clamp(other.x + side * gap, FIELD.left + half, FIELD.right - half);
-        if (Math.abs(ship.x - other.x) < gap) other.x = clamp(ship.x - side * gap, FIELD.left + gap - half, FIELD.right - gap + half);
-      }
-    }
+    // Two ships pass through each other: blocking pinned a ship that dodged toward its partner. game.js
+    // marks each ship in its player's color while they overlap, so neither player loses theirs.
     if (input.fire) ship.buffer = SHOT.buffer;
     else if (ship.buffer > 0) ship.buffer -= 1;
     if (ship.buffer <= 0 || game.phase === 'results' || game.phase === 'clear') return;
@@ -965,7 +963,7 @@
   }
 
   Object.assign(BB, {
-    DT, FIELD, SHIP, SHOT, LEVEL, CURVE, FAIR, stageLevel, difficulty, ENTRY_VARIANTS, KINDS, FORMATION, BEAM, CAPTIVE_OFFSET, EXTRA_LIVES, CHALLENGE, BOSS_ESCORT_SCORES, PHASE_SECONDS,
+    DT, FIELD, SHIP, SHOT, LEVEL, CURVE, FAIR, STAGE_ONE, stageLevel, difficulty, ENTRY_VARIANTS, KINDS, FORMATION, BEAM, CAPTIVE_OFFSET, EXTRA_LIVES, CHALLENGE, BOSS_ESCORT_SCORES, PHASE_SECONDS,
     seeded, isChallenge, createGame, step, stats, beamReach, slotPos, startDive, DIVING,
   });
 })();

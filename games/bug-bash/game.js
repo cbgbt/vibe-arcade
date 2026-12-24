@@ -83,7 +83,22 @@ function bake(rows, palette) {
 }
 
 // Each ship in its player's color (the outline), and hijacked.
+/** A 1 px ring around the sprite of `rows`, in `color`, on a canvas 2 px larger each way. */
+function ring(rows, color) {
+  const h = rows.length;
+  const w = rows[0].length;
+  const on = (x, y) => y >= 0 && y < h && x >= 0 && x < w && rows[y][x] !== '.';
+  const out = [];
+  for (let y = -1; y <= h; y++) {
+    let line = '';
+    for (let x = -1; x <= w; x++) line += !on(x, y) && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => on(x + dx, y + dy)) ? 'R' : '.';
+    out.push(line);
+  }
+  return bake(out, { R: color });
+}
+
 const shipArt = ART.SHIPS.map((ship, index) => ({
+  ring: ring(ship.rows, PLAYER_COLORS[index]),
   normal: bake(ship.rows, { ...ship.palette, O: PLAYER_COLORS[index] }),
   hijacked: bake(ship.rows, ART.HIJACKED),
   icon: bake(ship.rows, { ...ship.palette, O: PLAYER_COLORS[index] }),
@@ -302,7 +317,11 @@ function onEvents(events) {
       Kit.sound.play('lost' + attacker(event));
       look.hit(attacker(event), event.player, event.x, SHIP.y, { away: event.x < game.ships[event.player].x ? -1 : 1, ship: event.partner });
       sayCause(event.player, attacker(event), event.x);
+      // The news of the dock is out of date now: the panel says only that the extra ship is gone, and that
+      // the player flies on.
+      banners = banners.filter((item) => !(item.panel === event.player && item.slot === 'free'));
       panelNote(event.player, 'SUBAGENT LOST', QUIET_TEXT, { slot: 'p' + event.player, priority: NOTE.lost });
+      panelNote(event.player, 'YOU FLY ON', PLAYER_COLORS[event.player], { slot: 'on' + event.player, priority: NOTE.lost });
     } else if (type === 'freed') {
       Kit.sound.play('freed');
       panelNote(event.player, 'CONTEXT RESTORED', GOOD, { slot: 'free', priority: NOTE.news });
@@ -540,12 +559,44 @@ const GRACE_BLINK = { perSecond: 2, dim: 0.45 };
 const graceDim = (ship) => ship.safe > 0 && Math.floor(ship.safe * GRACE_BLINK.perSecond * 2) % 2 === 1;
 
 function drawShips(alpha) {
-  for (const ship of game.ships) {
+  const pair = game.ships.filter((ship) => ship.state === 'alive');
+  const stacked = pair.length === 2 && overlapping(pair[0], pair[1], alpha);
+  // A double ship is drawn first, so a single ship over it shows whole. Two single ships: the one drawn on
+  // top is see-through while they overlap, so the one under it still shows.
+  for (const ship of [...game.ships].sort((a, b) => Number(b.dual) - Number(a.dual))) {
     if (ship.state !== 'alive') continue;
-    ctx.globalAlpha = graceDim(ship) ? GRACE_BLINK.dim : 1;
+    const over = stacked && !pair.some((other) => other.dual) && ship === pair[1] ? OVERLAP_ALPHA : 1;
+    ctx.globalAlpha = (graceDim(ship) ? GRACE_BLINK.dim : 1) * over;
     drawShip(ship, alpha);
     ctx.globalAlpha = 1;
   }
+  // Ships pass through each other. While two overlap, each gets a ring in its player's color, drawn over
+  // both, and a small mark of that color above it, so each player finds their own ship at once.
+  const alive = game.ships.filter((ship) => ship.state === 'alive');
+  if (alive.length === 2 && overlapping(alive[0], alive[1], alpha)) {
+    for (const ship of alive) {
+      const x = Kit.feel.drawX(ship, alpha);
+      const xs = ship.dual ? [x - SHIP.width / 2 * ship.partnerSide, x + SHIP.width / 2 * ship.partnerSide] : [x];
+      xs.forEach((cx, i) => {
+        const owner = ship.dual && i === 1 ? ship.partner : ship.index;
+        const image = shipArt[owner].ring;
+        ctx.drawImage(image, Math.round(cx) - Math.floor(image.width / 2), SHIP.y - Math.floor(image.height / 2));
+      });
+      ctx.fillStyle = PLAYER_COLORS[ship.index];
+      const mx = Math.round(x);
+      ctx.fillRect(mx - 2, SHIP.y - 13, 5, 1);
+      ctx.fillRect(mx - 1, SHIP.y - 12, 3, 1);
+      ctx.fillRect(mx, SHIP.y - 11, 1, 1);
+    }
+  }
+}
+
+const OVERLAP_ALPHA = 0.6;
+
+/** True when the sprites of two ships (or double ships) overlap on the bottom row. */
+function overlapping(a, b, alpha) {
+  const half = (ship) => (ship.dual ? SHIP.width : SHIP.width / 2);
+  return Math.abs(Kit.feel.drawX(a, alpha) - Kit.feel.drawX(b, alpha)) < half(a) + half(b);
 }
 
 function drawShip(ship, alpha) {
@@ -737,9 +788,13 @@ function controlsLine(y, who, color, label) {
 /** At a capture: say, in plain words, how to get the ship back. */
 function captureTip(player) {
   // In the side panel of the player whose ship was taken, under CONTEXT HIJACKED and BY with the
-  // hallucination's sprite: never across the fight. The panel holds 60 px of notes, and these three take 53;
-  // the lead-in GET IT BACK: (16 px more) no longer fits, and the instruction is what a player needs.
-  panelNote(player, 'SHOOT ITS BUG WHEN IT DIVES', TEXT_LIGHT, { slot: 'tip', seconds: TIP_SECONDS, priority: NOTE.capture });
+  // hallucination's sprite: never across the fight. SHOOT shows the hallucination's sprite too, so the tip
+  // names the enemy that holds the ship, not the ship ("SHOOT ITS BUG" read as the player's own ship).
+  panelNote(player, 'SHOOT', TEXT_LIGHT, { slot: 'tip', seconds: TIP_SECONDS, priority: NOTE.capture, icon: 'boss', height: 11 });
+  panelNote(player, 'AS IT DIVES', TEXT_LIGHT, { slot: 'tip2', seconds: TIP_SECONDS, priority: NOTE.capture });
+  // A reader did not know whether to shoot the pink ship. It shows once CONTEXT HIJACKED makes room.
+  // (NOT YOUR SHIP read as "that pink thing is a fake".)
+  panelNote(player, 'DO NOT HIT YOUR SHIP', ALARM, { slot: 'tip3', seconds: TIP_SECONDS, priority: NOTE.news });
 }
 
 /** In the first seconds, the move and fire keys beside each ship, until its player has used both. */

@@ -58,7 +58,7 @@ test('1. a full panel keeps CONTEXT HIJACKED and the whole tip; older, less impo
   const notes = panelNotes();
   const priority = Object.fromEntries(notes.map(([text, p]) => [text, NOTES.PRIORITY[p] ?? 0]));
   const capture = notes.filter(([, p]) => p === 'capture').map(([text]) => text);
-  assert.ok(capture.includes('CONTEXT HIJACKED') && capture.includes('SHOOT ITS BUG WHEN IT DIVES'), capture.join(' / '));
+  assert.ok(capture.includes('CONTEXT HIJACKED') && capture.includes('SHOOT') && capture.includes('AS IT DIVES'), capture.join(' / '));
   // The tester's case: CONTEXT LOST in the panel, then a capture; and the worst case, every other note first.
   for (const before of [['CONTEXT LOST'], notes.map(([text]) => text).filter((text) => !capture.includes(text))]) {
     const queue = [...before, ...capture].map((text) => ({ text, priority: priority[text] }));
