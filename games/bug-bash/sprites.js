@@ -32,28 +32,28 @@
       palette: { O: '#5b2bc4', W: '#f2ecff', S: '#cdbcf7', E: '#1a1030', P: '#ff8fd0' },
     },
     {
-      // Player 2: the Kiro ghost of the Kiro icon (kiro-extension's kiro-icon.png and kiricons kiro.svg), in
-      // black: a round head, two small eyes right of the middle, an arm out on the left and three lobes at the
-      // bottom. Its outline takes Player 2's yellow, so the black body stands out on the dark field.
+      // Player 2: the Kiro ghost of the Kiro icon (kiro-extension's kiro-icon.png, its white shape sampled
+      // to 12 x 15 inside the outline), in black: the round head to the right, the back sloping down and out
+      // to the left into a swept tail, soft uneven lobes at the bottom, two tall eyes close together. Its outline takes Player 2's yellow, so the black body stands out on the dark field.
       name: 'KIRO',
       rows: [
-        '....OOOOOO....',
-        '...OBBBBBBOO..',
-        '..OBBBBBBBBBO.',
+        '......OOOO....',
+        '.....OBBBBOO..',
+        '....OBBBBBBBO.',
+        '...OBBBBBBBBO.',
+        '...OBBBBBBBBBO',
         '..OBBBBBBBBBBO',
+        '..OBBBBEEBEEBO',
+        '..OBBBBEEBEEBO',
+        '.OBBBBBEEBEEBO',
         '.OBBBBBBBBBBBO',
-        '.OBBBBBBEBBEBO',
-        '.OBBBBBBEBBEBO',
-        '.OBBBBBBEBBEBO',
-        '.OBBBBBBBBBBBO',
-        'OOBBBBBBBBBBBO',
         'OBBBBBBBBBBBBO',
         'OBBBBBBBBBBBBO',
-        'OOOBBBBBBBBBBO',
-        '..OBBBBBBBBBO.',
-        '..OBBBBBBBBBO.',
-        '..OBBOBBBOBBO.',
-        '...OO.OOO.OO..',
+        '.OOBBBBBBBBBBO',
+        '...OBBBBBBBBBO',
+        '...OBBBBBBBBO.',
+        '...OBBOBBOBO..',
+        '....OO.OO.O...',
       ],
       palette: { O: '#5b2bc4', B: '#1d1930', E: '#f2ecff' },
     },
@@ -109,7 +109,8 @@
   ];
   const SUBAGENTS = [
     { name: 'GHOSTY', rows: SUBAGENT_ROWS, palette: { O: '#5b2bc4', W: '#f2ecff', E: '#1a1030' } },
-    { name: 'KIRO', rows: SUBAGENT_ROWS, palette: { O: '#5b2bc4', W: '#1d1930', E: '#f2ecff' } },
+    // Player 2's in the shape of its ship: the head to the right, the tail out to the lower left.
+    { name: 'KIRO', rows: ['...OOO.', '..OBBBO', '.OBEBEO', 'OBBEBEO', 'OBBBBBO', 'OBBBBO.', '.OBBBO.', '..O.O..'], palette: { O: '#5b2bc4', B: '#1d1930', E: '#f2ecff' } },
   ];
 
   BB.ART = { SHIPS, HIJACKED, BUGS, SUBAGENTS };

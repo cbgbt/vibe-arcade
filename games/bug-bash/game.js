@@ -747,7 +747,8 @@ function drawHud() {
   Kit.text(ctx, String(Math.max(best, ...game.ships.map((ship) => ship.score))), side + 30, playing.length > 1 ? 150 : 34, { color: TEXT_LIGHT, align: 'center' });
   const stageSide = playing.length > 1 ? FIELD.right + 1 : FIELD.right + 1;
   Kit.text(ctx, game.challenge ? 'HACK' : 'SPRINT', stageSide + 30, 140, { color: QUIET_TEXT, align: 'center' });
-  Kit.text(ctx, String(game.stage), stageSide + 30, 150, { color: ACCENT, align: 'center', scale: 2 });
+  // Small in a 2-player game, as HI is, so Player 2's MOVE and FIRE keys fit under it (drawKeyStrip).
+  Kit.text(ctx, String(game.stage), stageSide + 30, 150, { color: ACCENT, align: 'center', scale: playing.length > 1 ? 1 : 2 });
 }
 
 /** A small lit key cap (the name in the background color on the player's color), with its top at row y; return its width. */
@@ -761,8 +762,8 @@ function smallKey(x, y, label, color) {
 }
 
 /**
- * At the bottom of the side panels, for the whole game: each player's fire key and FIRE in that player's
- * color, under HI and SPRINT (and in a 1-player game the move keys above it). Outside the field: it never
+ * At the bottom of the side panels, for the whole game: each player's move keys and MOVE, and under them the
+ * fire key and FIRE, in that player's color, under HI and SPRINT. Outside the field: it never
  * covers play. A gamepad or the cabinet shows the panel map instead.
  */
 function drawKeyStrip() {
@@ -785,22 +786,9 @@ function drawKeyStrip() {
       continue;
     }
     const keys = CONTROLS.keysOf(solo ? 'solo' : ship.index);
-    if (solo || ship.index === 0) {
-      row(left, y, [keys.fire], 'FIRE', color);
-      // The move keys above: in a 2-player game they fit only in Player 1's panel, between HI's number and FIRE.
-      row(left, solo ? y - 13 : y - 10, keys.move, 'MOVE', color);
-    } else {
-      // Player 2's panel has SPRINT's big number above: the move keys go on FIRE's line, a gap before the fire key.
-      const moveW = keys.move.reduce((sum, key) => sum + Kit.textWidth(key) + 6, 0);
-      const fireW = Kit.textWidth(keys.fire) + 4 + 2 + Kit.textWidth('FIRE');
-      const total = moveW + 2 + fireW;
-      const x0 = left + Math.round((width - total) / 2);
-      let x = x0;
-      for (const key of keys.move) x += smallKey(x, y, key, color) + 2;
-      x += 2;
-      x += smallKey(x, y, keys.fire, color) + 2;
-      Kit.text(ctx, 'FIRE', x, y + 1, { color, shadow: '#000' });
-    }
+    // Fire key and FIRE below; the move keys and MOVE above (in a 2-player game between HI's or SPRINT's number and FIRE).
+    row(left, y, [keys.fire], 'FIRE', color);
+    row(left, solo ? y - 13 : y - 10, keys.move, 'MOVE', color);
   }
 }
 

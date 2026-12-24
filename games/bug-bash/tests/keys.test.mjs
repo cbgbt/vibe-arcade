@@ -25,11 +25,19 @@ test('each player\'s fire key and FIRE fit its side panel on one line, and the s
 test('the hint sits under HI and SPRINT and every panel note, inside the screen, and only in play', () => {
   const y = Number(GAME_JS.match(/function drawKeyStrip\(\) \{[\s\S]*?const y = (\d+);/)[1]);
   assert.ok(y + 9 <= 180, 'the key caps end inside the 180 px screen');
-  assert.ok(y >= 150 + 14 + 2, 'under the SPRINT number (row 150, scale 2) and the HI number');
+  assert.ok(y >= 150 + 14 + 2, 'under the solo SPRINT number (row 150, scale 2) and the HI number');
   assert.ok(y - 13 > NOTES.PANEL.bottom, 'the solo move row is under the lowest panel note');
   assert.ok(y - 10 >= 150 + 7 + 1, "P1's move row in a 2-player game is under HI's number (row 150, scale 1)");
-  const p2 = C.keysOf(1);
-  assert.ok(p2.move.reduce((sum, key) => sum + keyWidth(key), 0) + 2 + keyWidth(p2.fire) + width('FIRE') <= NOTES.PANEL.width - 2, "P2's move and fire keys on one line");
+  // Every player, every row: move keys and MOVE above, fire key and FIRE below, each at least 2 px from the
+  // screen edge (a row centered in a 60 px panel that is at most 56 px wide).
+  for (const who of ['solo', 0, 1]) {
+    const keys = C.keysOf(who);
+    assert.ok(keyWidth(keys.fire) + width('FIRE') <= NOTES.PANEL.width - 4, `fire row of ${who}`);
+    assert.ok(keys.move.reduce((sum, key) => sum + keyWidth(key), 0) + width('MOVE') <= NOTES.PANEL.width - 4, `move row of ${who}`);
+  }
+  assert.match(GAME_JS, /String\(game\.stage\), stageSide \+ 30, 150, \{ color: ACCENT, align: 'center', scale: playing\.length > 1 \? 1 : 2 \}/,
+    "SPRINT's number is small in a 2-player game, so P2's MOVE row fits under it");
+  assert.match(GAME_JS, /row\(left, y, \[keys\.fire\], 'FIRE', color\);\n    row\(left, solo \? y - 13 : y - 10, keys\.move, 'MOVE', color\);/, 'one layout for both players');
   assert.match(GAME_JS, /function drawKeyStrip\(\) \{\n  if \(mode !== 'play' \|\| Kit\.attract\) return;/, 'hidden in the demo');
   assert.match(GAME_JS, /drawHud\(\);\n    drawKeyStrip\(\);/);
   assert.match(GAME_JS, /if \(!onKeyboard\(\)\) \{\n      hintLine\(left \+ width \/ 2, y \+ 4, \[\{ map:/, 'a gamepad shows the panel map');

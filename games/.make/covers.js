@@ -74,9 +74,9 @@ function crescent(ctx, x, y, radius, cutX, cutY, cutRadius, color) {
 const GHOSTY = ['....OOOOOO....', '..OOWWWWWWOO..', '.OWWWWWWWWWWO.', '.OWWWWWWWWWWO.', 'OWWWEEWWEEWWWO', 'OWWWEEWWEEWWWO', 'OWWWEEWWEEWWWO',
   'OWWWWWWWWWWWWO', 'OWWWWPPPPWWWWO', 'OWWWWWWWWWWWWO', 'OSWWWWWWWWWWSO', 'OSSWWWWWWWWSSO', 'OSSSWWWWWWSSSO', 'OWSSWWWWWWSSWO', 'OWWSWWWWWWSWWO',
   'OWW.OWWWWO.WWO', '.OO..OOOOO.OO.'];
-const KIRO = ['....OOOOOO....', '...OBBBBBBOO..', '..OBBBBBBBBBO.', '..OBBBBBBBBBBO', '.OBBBBBBBBBBBO', '.OBBBBBBEBBEBO', '.OBBBBBBEBBEBO',
-  '.OBBBBBBEBBEBO', '.OBBBBBBBBBBBO', 'OOBBBBBBBBBBBO', 'OBBBBBBBBBBBBO', 'OBBBBBBBBBBBBO', 'OOOBBBBBBBBBBO', '..OBBBBBBBBBO.', '..OBBBBBBBBBO.',
-  '..OBBOBBBOBBO.', '...OO.OOO.OO..'];
+const KIRO = ['......OOOO....', '.....OBBBBOO..', '....OBBBBBBBO.', '...OBBBBBBBBO.', '...OBBBBBBBBBO', '..OBBBBBBBBBBO', '..OBBBBEEBEEBO',
+  '..OBBBBEEBEEBO', '.OBBBBBEEBEEBO', '.OBBBBBBBBBBBO', 'OBBBBBBBBBBBBO', 'OBBBBBBBBBBBBO', '.OOBBBBBBBBBBO', '...OBBBBBBBBBO',
+  '...OBBBBBBBBO.', '...OBBOBBOBO..', '....OO.OO.O...'];
 const BUG = ['.a.....a.', '..a...a..', '..bbbbb..', '.bcbbbcb.', 'bbbdbdbbb', 'b.bbbbb.b', '..b...b..', '.b.....b.'];
 const MOTH = ['r...a.a...r', 'rr..aaa..rr', 'rrr.bbb.rrr', 'rrrrbcbrrrr', '.rrsbbbsrr.', '..rsbbbsr..', '...r.b.r...', '.....b.....'];
 const BOSS = ['..a.......a..', '...a.....a...', '..ppppppppp..', '.ppwwwwwwwpp.', 'ppwwwkkkwwwpp', 'ppwwwkkkwwwpp', '.ppwwwwwwwpp.', 'p.ppppppppp.p',
