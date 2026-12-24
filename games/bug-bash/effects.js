@@ -4,7 +4,7 @@
 // it hits comes apart:
 //   bug  (SYNTAX BUG, green):       shot `;`, no trail; a hit bursts the ship into falling code characters.
 //   moth (RACE CONDITION, red):     shot two offset dashes; dives with a short, dim double image;
-//                                   a hit splits the ship into two ghosts that slide apart.
+//                                   a hit splits the ship into two ghosts of itself that slide apart.
 //   boss (HALLUCINATION, purple):   shot a diamond that shimmers; a hit (and a capture) cuts the ship
 //                                   into horizontal slices that glitch, then dissolve.
 //
@@ -29,13 +29,13 @@
     particleSeconds: 0.6,     // A particle lives this long at most.
     shipGuard: 3,             // px around a living ship's sprite that no decoration covers.
     ghostAlpha: 0.75,         // The race condition's hit: the two ghosts start this dim and fade out.
-    trailCopies: 2,           // Images in a race condition's trail.
+    trailCopies: 1,           // Images in a race condition's trail (a reviewer took 2 for extra enemies).
     trailGap: 3,              // Steps between the images of a trail.
-    trailAlpha: [0.3, 0.14],  // Opacity of each image of a trail: dim.
+    trailAlpha: [0.16],       // Opacity of each image of a trail: dim.
     calmFrom: 3,              // Divers on the screen at which decoration starts to thin out.
     calmPerDiver: 0.12,       // Less decoration for each diver past calmFrom...
     calmFloor: 0.4,           // ...down to this share.
-    trailMaxDivers: 6,        // With more divers than this, no trails at all.
+    trailMaxDivers: 3,        // With more divers than this (of any kind), no trails at all.
     attractScale: 0.5,        // Decoration in the attract demo.
     starAlpha: 0.45,          // The stars in play: dim, so that no star is taken for an enemy shot.
     shake: { hit: 3, half: 2, captured: 2 },   // px; docs/feel.md: 4 at most.
@@ -81,7 +81,7 @@
 
   /** Make the effects of one game page. `random` is for looks only (never the rules' rng). */
   function createEffects(random = Math.random) {
-    const fx = { particles: [], hits: [], trails: new Map(), level: 1, attract: false };
+    const fx = { particles: [], hits: [], trails: new Map(), level: 1, attract: false, divers: 0 };
 
     /** Add a particle; at the cap the oldest one goes. */
     function add(p) {
@@ -155,6 +155,7 @@
       if (!game) return;
       const divers = game.enemies.filter((e) => BB.DIVING.has(e.state));
       fx.level = calm(divers.length, fx.attract);
+      fx.divers = divers.length;
       const seen = new Set();
       for (const e of divers) {
         if (e.kind !== 'moth') continue;
@@ -169,7 +170,7 @@
 
     /** The trail images to draw now: [{ x, y, angle, alpha }]. Empty when the screen is busy or in the demo. */
     fx.trailImages = (enemy) => {
-      if (fx.attract || fx.trails.size > LIMITS.trailMaxDivers) return [];
+      if (fx.attract || fx.divers > LIMITS.trailMaxDivers) return [];
       const list = fx.trails.get(enemy.id);
       if (!list) return [];
       const out = [];
@@ -236,7 +237,7 @@
 
   /**
    * Draw the hit effects that are shapes of the ship: the race condition's two ghosts and the hallucination's
-   * glitch slices. `art(hit)` gives { image, ghost, slice } canvases of the ship that was hit.
+   * glitch slices. `art(hit)` gives { image, slice } canvases of the ship that was hit.
    */
   function drawHits(ctx, fx, art) {
     for (const h of fx.hits) {
@@ -247,13 +248,15 @@
       const left = Math.round(h.x - w / 2);
       const top = Math.round(h.y - hh / 2);
       if (h.look === 'split') {
-        // Two copies race apart: one in the ship's colors, one in the race condition's red. They fade out.
+        // Two copies of the ship race apart, the second dimmer, and fade out. Not red: a reviewer took a red
+        // copy for one of the red divers.
         const d = Math.round((4 + 18 * t) * h.scale);
         const lift = Math.round(6 * t * h.scale);
         const sides = h.away ? [h.away * Math.round(d * 0.4), h.away * d] : [-d, d];
         ctx.globalAlpha = LIMITS.ghostAlpha * (1 - t);
         ctx.drawImage(a.image, left + sides[0], top - lift);
-        ctx.drawImage(a.ghost, left + sides[1], top - Math.round(lift / 2));
+        ctx.globalAlpha = 0.5 * LIMITS.ghostAlpha * (1 - t);
+        ctx.drawImage(a.image, left + sides[1], top - Math.round(lift / 2));
         ctx.globalAlpha = 1;
       } else if (h.look === 'glitch') {
         // Horizontal slices that jump sideways, then drop out one by one until the ship is gone.
