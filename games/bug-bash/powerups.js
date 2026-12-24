@@ -17,6 +17,11 @@
     gap: 13,          // px from the ship's middle to a subagent's middle.
     y: 172,           // A subagent's middle (the ship's is 170).
     follow: 0.16,     // Share of the way to its place that a subagent goes in one step: the lag.
+    // The least distance between a subagent's middle and its ship's: half the ship (7) + half a subagent
+    // (3.5), rounded up. It is never drawn over its own ship, moving, at a wall or when it docks, so what is
+    // seen hit is what is lost. The ship keeps gap + wall of room on a side with a subagent (rules.js
+    // shipBounds), so at a wall there is always room.
+    clear: 11,
     hitW: 5, hitH: 6, // Its box: about half the ship's.
     wall: 4,          // px a subagent keeps from the field's edge.
   };
@@ -24,18 +29,18 @@
   // The kinds. `shot`: one of the shot power-ups, which replace each other. Colors: none is the enemy
   // shots' orange (#ff7a1a) or a color near it, and none is an enemy's own color.
   const KINDS = {
-    subagents: { name: 'SUBAGENTS', line: '2 HELPERS FIRE TOO', color: '#4be3a0', weight: 0.25 },
+    subagents: { name: 'SUBAGENTS', line: '2 HELPERS FIRE TOO', color: '#4be3a0', weight: 0.15 },
     steering: { name: 'STEERING', line: 'SHOTS FOLLOW BUGS', color: '#5ab8ff', shot: true },
     spec: { name: 'SPEC', line: 'SHOTS GO THROUGH ALL', color: '#e070ff', shot: true },
     autopilot: { name: 'AUTOPILOT', line: 'HOLD FIRE FOR RAPID FIRE', color: '#7af2ff', shot: true },
-    guardrail: { name: 'GUARDRAIL', line: 'SHIELD TAKES ONE HIT', color: '#9be86b', weight: 0.25 },
+    guardrail: { name: 'GUARDRAIL', line: 'SHIELD TAKES ONE HIT', color: '#9be86b', weight: 0.1 },
     undo: { name: 'UNDO', line: 'ALL BUG SHOTS CLEARED', color: '#ff8fd0' },
   };
   // `weight`: how often a kind drops, against 1 for the others. SUBAGENTS and GUARDRAIL each save a ship,
   // and dropped as often as the others they raised the models' mean end stage by about 2 and 3 stages.
   const ORDER = ['subagents', 'steering', 'spec', 'autopilot', 'guardrail', 'undo'];
 
-  const POWER_SECONDS = 8;
+  const POWER_SECONDS = 8;   // 6 s changed no model by more than 0.08 stages (POWERUPS-NOTES.md), so it stays 8.
   // Drops. A normal stage drops one capsule, at its `first`th kill (stage 1: soon, so a new player meets one
   // there); never in the bonus stage; never two on the screen. One more a stage (at kill 20-32, half the
   // stages) made the game too easy: the mean end stage of the player models rose by 0.5 to 2.3 stages
@@ -50,7 +55,11 @@
 
   /** Give `ship` the pair of subagents (or the one it lacks), starting from (x, y). */
   function addSubagents(ship, x, y) {
-    for (const side of [-1, 1]) if (!ship.subs.some((sub) => sub.side === side)) ship.subs.push({ side, x, y });
+    // Each starts clear of the ship's sprite (SUB.clear), on its own side, and flies out from there.
+    const sx = BB.shownX(ship);
+    for (const side of [-1, 1]) {
+      if (!ship.subs.some((sub) => sub.side === side)) ship.subs.push({ side, x: side * (x - sx) < SUB.clear ? sx + side * SUB.clear : x, y });
+    }
     ship.subs.sort((a, b) => a.side - b.side);
   }
 
@@ -67,6 +76,7 @@
       for (const sub of ship.subs) {
         const tx = subTarget(ship, sub, sx, BB.FIELD);
         sub.x += (tx - sub.x) * SUB.follow;
+        if (sub.side * (sub.x - sx) < SUB.clear) sub.x = sx + sub.side * SUB.clear;   // The lag stops at the ship's edge.
         const ty = SUB.y + Math.round(Math.sin(game.time * 5 + sub.side) * 1);
         sub.y += (ty - sub.y) * SUB.follow * 2;
       }
@@ -164,7 +174,8 @@
     // A drop whose kill comes while a capsule is still falling waits for the next kill.
     if (!game.dropAt.length || game.kills < game.dropAt[0] || game.capsule) return;
     game.dropAt.shift();
-    const kind = pickKind(game);
+    // Stage 1's capsule is always SUBAGENTS, so every player meets the helpers in the first minute.
+    const kind = game.stage === 1 ? 'subagents' : pickKind(game);
     game.capsule = { x: Math.max(BB.FIELD.left + 6, Math.min(BB.FIELD.right - 6, x)), y, kind };
     game.events.push({ type: 'drop', kind, x: game.capsule.x, y });
   }

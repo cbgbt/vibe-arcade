@@ -41,7 +41,8 @@ const fx = Kit.effects();
 const stop = Kit.feel.hitstop();
 const lobby = Kit.lobby(2);
 const LOBBY_SECONDS = 3;            // The kit's time from the last join to the start.
-const HINT_SECONDS = 8;             // The first sprint's key hints go when a player has moved and fired, or after this.
+const HINT_SECONDS = 8;
+const HINT_CLEAR = 30;              // px each side of a ship: a hit label this near hides its key hints.             // The first sprint's key hints go when a player has moved and fired, or after this.
 const IDLE_FIRE_SECONDS = 6;        // A player who has not fired for this long while bugs fly sees the fire key again.
 const TIP_SECONDS = 4;
 const PAIR_SECONDS = 4;             // The 2-player key screen starts the game by itself after this.
@@ -392,7 +393,8 @@ function onEvents(events) {
       panelNote(event.player, 'SUBAGENT LOST', QUIET_TEXT, { slot: 'p' + event.player, priority: NOTE.lost });
     } else if (type === 'freed') {
       Kit.sound.play('freed');
-      banners = banners.filter((item) => !(item.panel === event.owner && ['tip', 'tip2', 'p' + event.owner].includes(item.slot)));
+      // The capture's notes go, the cause (BY and the sprite) too: the panel tells only the rescue now.
+      banners = banners.filter((item) => !(item.panel === event.owner && ['tip', 'tip2', 'p' + event.owner, 'c' + event.owner].includes(item.slot)));
       panelNote(event.owner, 'SHIP FREED', GOOD, { slot: 'free', priority: NOTE.news });
     } else if (type === 'subagents') {
       Kit.sound.play('dual');
@@ -407,7 +409,8 @@ function onEvents(events) {
       burst(event.x, SHIP.y - 6, [kind.color], 8, 40, 0.35);
       if (event.kind === 'undo') event.cleared.forEach(([x, y]) => burst(x, y, [kind.color], 3, 25, 0.25));
       // The name and what it does, in the player's side panel, never across the fight.
-      panelNote(event.player, kind.name, kind.color, { slot: 'pu' + event.player, priority: NOTE.news, seconds: 3 });
+      // The name has a capture's priority for its 3 s, so a full panel (a capture's notes) still says what was taken.
+      panelNote(event.player, kind.name, kind.color, { slot: 'pu' + event.player, priority: NOTE.capture, seconds: 3 });
       panelNote(event.player, kind.line, TEXT_LIGHT, { slot: 'pl' + event.player, priority: NOTE.news, seconds: 3 });
     } else if (type === 'powerEnd') {
       Kit.sound.play('expire');
@@ -477,6 +480,8 @@ function updatePlay(dt, extra) {
     idleFire[i] = input.fire || game.phase !== 'play' ? 0 : idleFire[i] + dt;
   });
   const events = RULES.step(game, inputs);
+  // A shot counts as firing, also one that AUTOPILOT fires while the key is held.
+  for (const event of events) if (event.type === 'shot') idleFire[event.player] = 0;
   unmarkJumps();
   onEvents(events);
   if (Kit.attract && game.stage > DEMO_STAGES) enterOver();
@@ -810,11 +815,14 @@ function drawPanel(ship, left) {
     Kit.text(ctx, 'BUILD', center, 52, { color: ALARM, align: 'center' });
     Kit.text(ctx, 'FAILED', center, 61, { color: ALARM, align: 'center' });
   } else {
-    // The ships in reserve, at half size.
-    const icons = Math.min(ship.reserve, 3);
-    for (let i = 0; i < icons; i++) ctx.drawImage(shipArt[ship.index].icon, center - icons * 8 + 1 + i * 16, 48, 14, 17);
-    if (ship.reserve > 3) Kit.text(ctx, `+${ship.reserve - 3}`, center, 68, { color: QUIET_TEXT, align: 'center' });
-    puLook.drawHeld(ship, left, ship.reserve > 3 ? 76 : 69);
+    // The ships in reserve, at half size: up to 3; with more, 2 and +N beside them on the same row, so the
+    // held power-ups (y 69) and the notes (y 78) always have their rows.
+    const icons = ship.reserve > 3 ? 2 : ship.reserve;
+    const width = icons * 16 - 2 + (ship.reserve > 3 ? 3 + Kit.textWidth(`+${ship.reserve - 2}`) : 0);
+    const x0 = center - Math.round(width / 2);
+    for (let i = 0; i < icons; i++) ctx.drawImage(shipArt[ship.index].icon, x0 + i * 16, 48, 14, 17);
+    if (ship.reserve > 3) Kit.text(ctx, `+${ship.reserve - 2}`, x0 + icons * 16 + 1, 53, { color: QUIET_TEXT });
+    puLook.drawHeld(ship, left, 69);
   }
 }
 
@@ -991,6 +999,9 @@ function drawFirstHints(alpha) {
     const idle = idleFire[i] > IDLE_FIRE_SECONDS && Math.floor(clock * 2) % 2 === 0;
     const done = early ? learnt : { moved: true, fired: !idle };
     if (done.moved && done.fired) return;
+    // A hit's name label near this ship has the rows above it: the key boxes give way, so text never mixes.
+    const near = Math.round(shipDrawX(ship, alpha));
+    if (labels.some((item) => item.right >= near - HINT_CLEAR && item.left <= near + HINT_CLEAR)) return;
     const who = solo ? 'solo' : i;
     const color = PLAYER_COLORS[i];
     const x = Math.round(shipDrawX(ship, alpha));
