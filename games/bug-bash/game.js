@@ -179,7 +179,7 @@ function enterOver() {
 /** Show a line of text in the middle of the field for a short time. */
 function banner(text, color, options = {}) {
   banners = banners.filter((item) => item.slot !== (options.slot || text));
-  banners.push({ text, color, time: options.seconds || BANNER_SECONDS, scale: options.scale || 1, y: options.y || 100, slot: options.slot || text, panel: options.panel ?? -1 });
+  banners.push({ text, color, time: options.seconds || BANNER_SECONDS, scale: options.scale || 1, y: options.y || 100, slot: options.slot || text, panel: options.panel ?? -1, priority: options.priority || 0 });
 }
 
 /**
@@ -190,25 +190,13 @@ function panelNote(player, text, color, options = {}) {
   banner(text, color, { ...options, panel: player });
 }
 
-const PANEL_NOTE_TOP = 78;        // Under the ships in reserve and their +N.
-const PANEL_NOTE_BOTTOM = 136;    // Over HI and SPRINT.
-const PANEL_LINE = 8;
+const NOTES = BugBash.NOTES;   // The layout of the panel notes (notes.js).
+const NOTE = NOTES.PRIORITY;
 
 /** The left edge of player `player`'s side panel. */
 function panelLeft(player) {
   const two = game.ships.filter((ship) => ship.playing).length > 1;
   return two && player === 1 ? FIELD.right + 1 : 0;
-}
-
-/** Break `text` into lines no wider than a side panel. */
-function panelLines(text) {
-  const lines = [];
-  for (const word of text.split(' ')) {
-    const last = lines.length ? lines[lines.length - 1] : null;
-    if (last !== null && Kit.textWidth(`${last} ${word}`) <= 59) lines[lines.length - 1] = `${last} ${word}`;
-    else lines.push(word);
-  }
-  return lines;
 }
 
 /** Throw square particles from field position (x, y): decoration, fewer when the screen is busy (effects.js). */
@@ -255,8 +243,11 @@ function onEvents(events) {
       fx.shake(FX.LIMITS.shake.captured);
       Kit.sound.play('captured');
       look.captured(event.player, game.ships[event.player].x, SHIP.y);
-      panelNote(event.player, 'CONTEXT HIJACKED', ALARM, { slot: 'p' + event.player });
-      captureTip(event.player);
+      // A player whose last ship was taken is out: the panel says BUILD FAILED, and no tip, as no ship is left to shoot.
+      if (!event.out) {
+        panelNote(event.player, 'CONTEXT HIJACKED', ALARM, { slot: 'p' + event.player, priority: NOTE.capture });
+        captureTip(event.player);
+      }
     } else if (type === 'shipLost' && event.why === 'hit') {
       stop.start(Kit.feel.FEEL.hitstop.heavy);
       fx.shake(FX.LIMITS.shake.hit);
@@ -264,7 +255,7 @@ function onEvents(events) {
       look.hit(attacker(event), event.player, event.x, SHIP.y);
       burst(event.x, SHIP.y, [PLAYER_COLORS[event.player], ...SHIP_BURST], 8, 70, 0.5);
       const ship = game.ships[event.player];
-      if (ship.state === 'waiting') panelNote(event.player, 'REVERTED TO CHECKPOINT', PLAYER_COLORS[event.player], { slot: 'p' + event.player });
+      if (ship.state === 'waiting') panelNote(event.player, 'REVERTED TO CHECKPOINT', PLAYER_COLORS[event.player], { slot: 'p' + event.player, priority: NOTE.lost });
     } else if (type === 'playerOut' && game.ships.filter((ship) => ship.playing).length > 1) {
       // The player's side panel shows BUILD FAILED from now on: no message across the fight.
       banners = banners.filter((item) => item.panel !== event.player);
@@ -273,17 +264,17 @@ function onEvents(events) {
       fx.shake(FX.LIMITS.shake.half);
       Kit.sound.play('lost' + attacker(event));
       look.hit(attacker(event), event.player, event.x, SHIP.y, { away: event.x < game.ships[event.player].x ? -1 : 1, ship: event.partner });
-      panelNote(event.player, 'SUBAGENT LOST', QUIET_TEXT, { slot: 'p' + event.player });
+      panelNote(event.player, 'SUBAGENT LOST', QUIET_TEXT, { slot: 'p' + event.player, priority: NOTE.lost });
     } else if (type === 'freed') {
       Kit.sound.play('freed');
-      panelNote(event.player, 'CONTEXT RESTORED', GOOD, { slot: 'free' });
+      panelNote(event.player, 'CONTEXT RESTORED', GOOD, { slot: 'free', priority: NOTE.news });
     } else if (type === 'dual') {
       Kit.sound.play('dual');
-      panelNote(event.player, 'SUBAGENT ONLINE', GOOD, { slot: 'free' });
+      panelNote(event.player, 'SUBAGENT ONLINE', GOOD, { slot: 'free', priority: NOTE.news });
     } else if (type === 'captiveLost' || type === 'captiveLeaves') {
       Kit.sound.play('captivelost');
       if (type === 'captiveLost') burst(event.x, event.y, ['#ff3b5c', '#ff8fa3'], 12, 60);
-      panelNote(event.player >= 0 ? event.player : event.owner, 'CONTEXT LOST', QUIET_TEXT, { slot: 'free' });
+      panelNote(event.player >= 0 ? event.player : event.owner, 'CONTEXT LOST', QUIET_TEXT, { slot: 'free', priority: NOTE.minor });
     } else if (type === 'extraLife') {
       Kit.sound.play('extra');
       fx.pop('+1 SHIP', game.ships[event.player].x, SHIP.y - 20, PLAYER_COLORS[event.player]);
@@ -594,22 +585,23 @@ function drawHud() {
 }
 
 function drawBanners() {
-  const next = {};   // The next free line of each side panel.
+  const fading = (item) => item.time < 0.3 && Math.floor(item.time * 20) % 2 === 0;
   for (const item of banners) {
-    const lines = item.panel >= 0 ? panelLines(item.text) : null;
-    let y = item.y;
-    if (lines) {
-      const left = panelLeft(item.panel);
-      y = next[left] ?? PANEL_NOTE_TOP;
-      next[left] = y + lines.length * PANEL_LINE + 1;
-      if (y + lines.length * PANEL_LINE > PANEL_NOTE_BOTTOM + 1) continue;
+    if (item.panel < 0 && !fading(item)) Kit.text(ctx, item.text, FIELD.center, item.y, { color: item.color, scale: item.scale, align: 'center', shadow: '#000' });
+  }
+  // The notes of each side panel, laid out by notes.js: the most important stay whole.
+  const panels = new Map();
+  for (const item of banners) {
+    if (item.panel < 0) continue;
+    const left = panelLeft(item.panel);
+    if (!panels.has(left)) panels.set(left, []);
+    panels.get(left).push(item);
+  }
+  for (const [left, items] of panels) {
+    for (const { note, lines, y } of NOTES.layout(items)) {
+      if (fading(note)) continue;
+      lines.forEach((line, i) => Kit.text(ctx, line, left + NOTES.PANEL.width / 2, y + i * NOTES.PANEL.line, { color: note.color, align: 'center', shadow: '#000' }));
     }
-    if (item.time < 0.3 && Math.floor(item.time * 20) % 2 === 0) continue;
-    if (!lines) {
-      Kit.text(ctx, item.text, FIELD.center, y, { color: item.color, scale: item.scale, align: 'center', shadow: '#000' });
-      continue;
-    }
-    lines.forEach((line, i) => Kit.text(ctx, line, panelLeft(item.panel) + 30, y + i * PANEL_LINE, { color: item.color, align: 'center', shadow: '#000' }));
   }
   if (game.phase === 'results' && game.results) {
     const r = game.results;
@@ -684,8 +676,8 @@ function controlsLine(y, who, color, label) {
 /** At a capture: say, in plain words, how to get the ship back. */
 function captureTip(player) {
   // In the side panel of the player whose ship was taken, under CONTEXT HIJACKED: never across the fight.
-  panelNote(player, 'GET THE SHIP BACK:', TEXT_LIGHT, { slot: 'tip', seconds: TIP_SECONDS });
-  panelNote(player, 'SHOOT ITS BUG WHEN IT DIVES', TEXT_LIGHT, { slot: 'tip2', seconds: TIP_SECONDS });
+  panelNote(player, 'GET IT BACK:', TEXT_LIGHT, { slot: 'tip', seconds: TIP_SECONDS, priority: NOTE.capture });
+  panelNote(player, 'SHOOT ITS BUG WHEN IT DIVES', TEXT_LIGHT, { slot: 'tip2', seconds: TIP_SECONDS, priority: NOTE.capture });
 }
 
 /** In the first seconds, the move and fire keys beside each ship, until its player has used both. */

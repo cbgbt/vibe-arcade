@@ -549,7 +549,8 @@
         beam.caught = ship.index;
         game.captive = { owner: ship.index, x: ship.x, y: SHIP.y, state: 'pulled', spin: 0, captor: enemy.id };
         loseShip(game, ship, 'captured');
-        emit(game, { type: 'captured', player: ship.index, x: ship.x });
+        // `out`: that was the player's last ship (its playerOut came first, in this step).
+        emit(game, { type: 'captured', player: ship.index, x: ship.x, out: ship.state === 'out' });
         return;
       }
     }
@@ -920,7 +921,9 @@
         else emit(game, { type: 'clear', stage: game.stage });
       }
     } else if (game.phase === 'clear' || game.phase === 'results') {
-      if (game.phaseTime >= PHASE_SECONDS[game.phase] && game.enemyShots.length === 0) startStage(game);
+      // With every player out, no next stage starts: the game ends on the stage it was lost on.
+      const allOut = game.ships.filter((ship) => ship.playing).every((ship) => ship.state === 'out');
+      if (game.phaseTime >= PHASE_SECONDS[game.phase] && game.enemyShots.length === 0 && !allOut) startStage(game);
     }
     stepEnemies(game);
     stepShots(game);
