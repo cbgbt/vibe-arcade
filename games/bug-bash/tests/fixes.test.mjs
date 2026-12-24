@@ -103,7 +103,9 @@ test('3. a last ship taken by the beam: the capture says so, and game.js shows n
     assert.equal(captured.out, reserve === 0);
   }
   // game.js adds CONTEXT HIJACKED and the tip only when the capture was not the player's last ship.
-  assert.match(GAME_JS, /if \(!event\.out\) \{\s+panelNote\(event\.player, 'CONTEXT HIJACKED'[^\n]+\n\s+captureTip\(event\.player\);\n\s+\}/);
+  assert.match(GAME_JS, /if \(!event\.out\) panelNote\(event\.player, 'CONTEXT HIJACKED'/);
+  assert.match(GAME_JS, /if \(!event\.out\) captureTip\(event\.player\);/);
+  assert.doesNotMatch(GAME_JS, /\n\s+captureTip\(event\.player\);/);
 });
 
 test('4. no panel word comes within 2 px of either edge of its panel, and the words stay', () => {

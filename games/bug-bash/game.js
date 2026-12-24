@@ -47,7 +47,8 @@ let mode = 'ready';     // ready | play | over
 let game = null;
 let modeTime = 0;
 let clock = 0;
-let banners = [];       // { text, color, time, scale, y }
+let banners = [];
+let labels = [];        // The names of the enemies that hit a ship, by its wreck (notes.js placeLabel).       // { text, color, time, scale, y }
 const look = FX.createEffects();   // The attack effects (effects.js), in field coordinates.
 let best = loadBest();
 let botRngs = [];
@@ -142,6 +143,7 @@ function enterReady() {
   lobby.reset();
   pairTime = null;
   banners = [];
+  labels = [];
   look.clear();
   Kit.music.play('lobby');
 }
@@ -157,6 +159,7 @@ function startGame(playing) {
   modeTime = 0;
   learned = playing.map(() => ({ moved: false, fired: false }));
   banners = [];
+  labels = [];
   look.clear();
   fx.clear();
   onEvents(game.events);
@@ -179,7 +182,7 @@ function enterOver() {
 /** Show a line of text in the middle of the field for a short time. */
 function banner(text, color, options = {}) {
   banners = banners.filter((item) => item.slot !== (options.slot || text));
-  banners.push({ text, color, time: options.seconds || BANNER_SECONDS, scale: options.scale || 1, y: options.y || 100, slot: options.slot || text, panel: options.panel ?? -1, priority: options.priority || 0 });
+  banners.push({ text, color, time: options.seconds || BANNER_SECONDS, scale: options.scale || 1, y: options.y || 100, slot: options.slot || text, panel: options.panel ?? -1, priority: options.priority || 0, icon: options.icon, height: options.height });
 }
 
 /**
@@ -199,6 +202,39 @@ function panelLeft(player) {
   return two && player === 1 ? FIELD.right + 1 : 0;
 }
 
+/**
+ * Say what hit player `player`'s ship: the enemy's name by the wreck at field x `x`, in its color, and HIT BY
+ * (or BY, for a capture) with its sprite in the side panel, above the note that follows.
+ */
+function sayCause(player, kind, x, word = 'HIT BY') {
+  if (!(kind in NOTES.NAMES)) return;
+  labels = labels.filter((item) => !(item.player === player && item.x === x));
+  const tag = game.ships.filter((ship) => ship.playing).length > 1 ? `P${player + 1}` : '';   // Whose ship, in 2 players.
+  labels.push({ ...NOTES.placeLabel(labels, kind, x, FIELD, tag), player, x, time: NOTES.LABEL.seconds });
+  panelNote(player, word, TEXT_LIGHT, { slot: 'c' + player, priority: NOTE.cause, icon: kind, height: 11 });
+}
+
+/** The labels, shaken with the world and clipped to the field. */
+function drawLabelsInField() {
+  ctx.save();
+  ctx.translate(...fx.offset());
+  ctx.beginPath();
+  ctx.rect(FIELD.left, -4, FIELD.width, Kit.HEIGHT + 8);
+  ctx.clip();
+  drawLabels();
+  ctx.restore();
+}
+
+/** Draw the labels by the wrecks. Divers and enemy shots are drawn over them (drawOnTop). */
+function drawLabels() {
+  for (const item of labels) {
+    ctx.globalAlpha = Math.min(1, item.time / NOTES.LABEL.fade);
+    if (item.tag) Kit.text(ctx, item.tag, item.left, item.y, { color: PLAYER_COLORS[item.player], shadow: '#000' });
+    Kit.text(ctx, item.text, item.left + item.tagWidth, item.y, { color: item.color, shadow: '#000' });
+  }
+  ctx.globalAlpha = 1;
+}
+
 /** Throw square particles from field position (x, y): decoration, fewer when the screen is busy (effects.js). */
 const burst = (...args) => look.burst(...args);
 
@@ -216,6 +252,7 @@ function onEvents(events) {
     const type = event.type;
     if (type === 'stage') {
       look.clear();
+      labels = [];
       Kit.music.play(event.challenge ? 'hackathon' : 'sprint', { fade: 0.05 });
       if (event.challenge) {
         banner('HACKATHON', GOOD, { scale: 2, y: 82, seconds: 2.2, slot: 'stage' });
@@ -244,16 +281,16 @@ function onEvents(events) {
       Kit.sound.play('captured');
       look.captured(event.player, game.ships[event.player].x, SHIP.y);
       // A player whose last ship was taken is out: the panel says BUILD FAILED, and no tip, as no ship is left to shoot.
-      if (!event.out) {
-        panelNote(event.player, 'CONTEXT HIJACKED', ALARM, { slot: 'p' + event.player, priority: NOTE.capture });
-        captureTip(event.player);
-      }
+      if (!event.out) panelNote(event.player, 'CONTEXT HIJACKED', ALARM, { slot: 'p' + event.player, priority: NOTE.capture });
+      sayCause(event.player, 'boss', event.x, 'BY');   // Only a hallucination's beam takes a ship.
+      if (!event.out) captureTip(event.player);
     } else if (type === 'shipLost' && event.why === 'hit') {
       stop.start(Kit.feel.FEEL.hitstop.heavy);
       fx.shake(FX.LIMITS.shake.hit);
       Kit.sound.play('lost' + attacker(event));
       look.hit(attacker(event), event.player, event.x, SHIP.y);
       burst(event.x, SHIP.y, [PLAYER_COLORS[event.player], ...SHIP_BURST], 8, 70, 0.5);
+      sayCause(event.player, attacker(event), event.x);
       const ship = game.ships[event.player];
       if (ship.state === 'waiting') panelNote(event.player, 'REVERTED TO CHECKPOINT', PLAYER_COLORS[event.player], { slot: 'p' + event.player, priority: NOTE.lost });
     } else if (type === 'playerOut' && game.ships.filter((ship) => ship.playing).length > 1) {
@@ -264,6 +301,7 @@ function onEvents(events) {
       fx.shake(FX.LIMITS.shake.half);
       Kit.sound.play('lost' + attacker(event));
       look.hit(attacker(event), event.player, event.x, SHIP.y, { away: event.x < game.ships[event.player].x ? -1 : 1, ship: event.partner });
+      sayCause(event.player, attacker(event), event.x);
       panelNote(event.player, 'SUBAGENT LOST', QUIET_TEXT, { slot: 'p' + event.player, priority: NOTE.lost });
     } else if (type === 'freed') {
       Kit.sound.play('freed');
@@ -280,6 +318,7 @@ function onEvents(events) {
       fx.pop('+1 SHIP', game.ships[event.player].x, SHIP.y - 20, PLAYER_COLORS[event.player]);
     } else if (type === 'respawn') {
       look.respawn(event.player);
+      labels = labels.filter((item) => item.player !== event.player);   // Gone before the next ship is in.
       Kit.sound.play('respawn');
     } else if (type === 'results') {
       if (event.perfect) {
@@ -363,6 +402,8 @@ function update(dt) {
   look.update(dt, mode === 'ready' ? null : game);
   banners.forEach((item) => { item.time -= dt; });
   banners = banners.filter((item) => item.time > 0);
+  labels.forEach((item) => { item.time -= dt; });
+  labels = labels.filter((item) => item.time > 0);
   for (const star of stars) {
     star.y += star.speed * dt;
     if (star.y > Kit.HEIGHT) { star.y -= Kit.HEIGHT; star.x = Kit.random(FIELD.left, FIELD.right); }
@@ -600,6 +641,15 @@ function drawBanners() {
   for (const [left, items] of panels) {
     for (const { note, lines, y } of NOTES.layout(items)) {
       if (fading(note)) continue;
+      if (note.icon) {
+        // HIT BY and the enemy's sprite, on one line in the middle of the panel.
+        const image = bugArt[note.icon].frames[0];
+        const w = Kit.textWidth(note.text) + 3 + image.width;
+        const x = left + Math.round((NOTES.PANEL.width - w) / 2);
+        Kit.text(ctx, note.text, x, y + 2, { color: note.color, shadow: '#000' });
+        ctx.drawImage(image, x + w - image.width, y + Math.floor((11 - image.height) / 2));
+        continue;
+      }
       lines.forEach((line, i) => Kit.text(ctx, line, left + NOTES.PANEL.width / 2, y + i * NOTES.PANEL.line, { color: note.color, align: 'center', shadow: '#000' }));
     }
   }
@@ -675,9 +725,10 @@ function controlsLine(y, who, color, label) {
 
 /** At a capture: say, in plain words, how to get the ship back. */
 function captureTip(player) {
-  // In the side panel of the player whose ship was taken, under CONTEXT HIJACKED: never across the fight.
-  panelNote(player, 'GET IT BACK:', TEXT_LIGHT, { slot: 'tip', seconds: TIP_SECONDS, priority: NOTE.capture });
-  panelNote(player, 'SHOOT ITS BUG WHEN IT DIVES', TEXT_LIGHT, { slot: 'tip2', seconds: TIP_SECONDS, priority: NOTE.capture });
+  // In the side panel of the player whose ship was taken, under CONTEXT HIJACKED and BY with the
+  // hallucination's sprite: never across the fight. The panel holds 60 px of notes, and these three take 53;
+  // the lead-in GET IT BACK: (16 px more) no longer fits, and the instruction is what a player needs.
+  panelNote(player, 'SHOOT ITS BUG WHEN IT DIVES', TEXT_LIGHT, { slot: 'tip', seconds: TIP_SECONDS, priority: NOTE.capture });
 }
 
 /** In the first seconds, the move and fire keys beside each ship, until its player has used both. */
@@ -837,6 +888,7 @@ function draw(alpha) {
     drawHud();
     drawBanners();
     drawFirstHints(alpha);
+    if (mode !== 'ready') drawLabelsInField();
     if (mode === 'play') drawOnTop(alpha);   // No text hides an attack.
     if (mode === 'over') drawOver();
   }
