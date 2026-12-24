@@ -370,8 +370,8 @@
     if (!ship) return;
     const dy = Math.max(20, SHIP.y - enemy.y);
     const vx = clamp(((ship.x - enemy.x) * ENEMY_SHOT.speed) / dy, -ENEMY_SHOT.maxVx, ENEMY_SHOT.maxVx);
-    game.enemyShots.push({ x: enemy.x, y: enemy.y + 4, vx, vy: ENEMY_SHOT.speed });
-    emit(game, { type: 'enemyShot' });
+    game.enemyShots.push({ x: enemy.x, y: enemy.y + 4, vx, vy: ENEMY_SHOT.speed, kind: enemy.kind });
+    emit(game, { type: 'enemyShot', by: enemy.kind, cause: 'shot' });
   }
 
   /** One step of an enemy that dives: the loop out, the fall at a ship, the beam, the way back. */
@@ -543,7 +543,7 @@
   }
 
   /** A ship is lost (hit, or caught by a beam): the next ship comes after a wait, or the player is out. */
-  function loseShip(game, ship, why) {
+  function loseShip(game, ship, why, by, cause) {
     ship.dual = false;
     ship.partner = -1;
     ship.respawn = 0;
@@ -554,7 +554,7 @@
       ship.state = 'out';
       emit(game, { type: 'playerOut', player: ship.index });
     }
-    emit(game, { type: 'shipLost', player: ship.index, x: ship.x, why });
+    emit(game, why === 'hit' ? { type: 'shipLost', player: ship.index, x: ship.x, why, by, cause } : { type: 'shipLost', player: ship.index, x: ship.x, why });
   }
 
   /** Read one player's input for this step: move, and fire (with a short buffer for an early press). */
@@ -601,18 +601,18 @@
       [ship.x + SHIP.width / 2 - SHIP.hitW / 2, ship.x + SHIP.width / 2 + SHIP.hitW / 2]];
   }
 
-  /** A ship (or one half of a dual fighter) is hit at x. */
-  function hitShip(game, ship, x) {
+  /** A ship (or one half of a dual fighter) is hit at x, by an enemy of kind `by`, with `cause` 'shot' or 'crash'. */
+  function hitShip(game, ship, x, by, cause) {
     if (ship.dual) {
       // The half that is hit is lost; the other half flies on alone.
       const leftHit = x < ship.x;
       ship.x += leftHit ? SHIP.width / 2 : -SHIP.width / 2;
       ship.dual = false;
-      emit(game, { type: 'halfLost', player: ship.index, x: ship.x + (leftHit ? -SHIP.width : SHIP.width), partner: ship.partner });
+      emit(game, { type: 'halfLost', player: ship.index, x: ship.x + (leftHit ? -SHIP.width : SHIP.width), partner: ship.partner, by, cause });
       ship.partner = -1;
       return;
     }
-    loseShip(game, ship, 'hit');
+    loseShip(game, ship, 'hit', by, cause);
   }
 
   /** Return the ship whose box takes in (x, y) with a margin, and the x of the hit. */
@@ -707,7 +707,7 @@
       const ship = shipAt(game, shot.x, shot.y, 1, 2);
       if (ship) {
         shot.gone = true;
-        hitShip(game, ship, shot.x);
+        hitShip(game, ship, shot.x, shot.kind, 'shot');
       }
       if (shot.y > FIELD.height + 6) shot.gone = true;
     }
@@ -720,7 +720,7 @@
       if (ship && enemy.state !== 'form') {
         const x = enemy.x;
         killEnemy(game, enemy, ship);
-        hitShip(game, ship, x);
+        hitShip(game, ship, x, enemy.kind, 'crash');
       }
     }
     game.enemies = game.enemies.filter((enemy) => !enemy.gone);

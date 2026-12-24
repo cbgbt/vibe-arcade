@@ -137,12 +137,34 @@
         { wave: 'pulse50', note: 'B5', slide: -19, length: 0.7, decay: 0.7, sustain: 0.2, vibrato: [1, 10] },
         { wave: 'noise', note: 'G6', at: 0, length: 0.2, decay: 0.2, sustain: 0, volume: 0.4 },
       ] },
-      // A ship is hit: a heavy crash and a long fall.
-      lost: { level: 'impact', trim: -2.4, parts: [
-        { wave: 'noise', note: 'D6', length: 0.5, decay: 0.5, sustain: 0 },
-        { wave: 'triangle', note: 'A4', at: 0, slide: -24, length: 0.45, decay: 0.45, sustain: 0 },
-        { wave: 'pulse25', note: 'E5', at: 0.04, slide: -14, length: 0.4, decay: 0.4, sustain: 0, volume: 0.6 },
+      // A ship is hit. Each kind of enemy has its own crash, so the ear tells who hit you.
+      // By a syntax bug: the crash, then keys that type down a scale and stop.
+      lostbug: { level: 'impact', trim: -2.4, parts: [
+        { wave: 'noise', note: 'D6', length: 0.35, decay: 0.35, sustain: 0 },
+        { wave: 'triangle', note: 'A4', at: 0, slide: -24, length: 0.35, decay: 0.35, sustain: 0 },
+        { wave: 'pulse12', note: 'E6', at: 0.05, length: 0.03, decay: 0.03, sustain: 0, volume: 0.6 },
+        { wave: 'pulse12', note: 'C6', at: 0.13, length: 0.03, decay: 0.03, sustain: 0, volume: 0.6 },
+        { wave: 'pulse12', note: 'A5', at: 0.21, length: 0.03, decay: 0.03, sustain: 0, volume: 0.6 },
+        { wave: 'pulse12', note: 'E5', at: 0.29, length: 0.06, decay: 0.06, sustain: 0, volume: 0.6 },
       ] },
+      // By a race condition: the crash in two copies that fall apart, a little out of time and tune.
+      lostmoth: { level: 'impact', trim: -2.4, parts: [
+        { wave: 'noise', note: 'D6', length: 0.4, decay: 0.4, sustain: 0 },
+        { wave: 'pulse25', note: 'E5', at: 0, slide: -12, length: 0.4, decay: 0.4, sustain: 0, volume: 0.6 },
+        { wave: 'pulse25', note: 'E5', at: 0.06, slide: -19, length: 0.4, decay: 0.4, sustain: 0, volume: 0.6 },
+      ] },
+      // By a hallucination: the crash, and a metal warble that stutters away.
+      lostboss: { level: 'impact', trim: 0.4, parts: [
+        { wave: 'noise', note: 'D6', length: 0.35, decay: 0.35, sustain: 0 },
+        { wave: 'metal', note: 'B5', at: 0, slide: -14, length: 0.5, decay: 0.5, sustain: 0, vibrato: [1, 12], volume: 0.7 },
+      ] },
+      // An enemy shoots. Quiet (it comes often), and each kind's own: a tick, a double tick, a shiver.
+      shotbug: { level: 'texture', trim: 7.6, vary: 0.08, wave: 'pulse12', note: 'A6', length: 0.03, decay: 0.03, sustain: 0 },
+      shotmoth: { level: 'texture', trim: 5.4, vary: 0.08, parts: [
+        { wave: 'pulse12', note: 'F6', length: 0.025, decay: 0.025, sustain: 0 },
+        { wave: 'pulse12', note: 'F6', at: 0.045, length: 0.025, decay: 0.025, sustain: 0 },
+      ] },
+      shotboss: { level: 'texture', trim: 4.1, vary: 0.08, wave: 'pulse25', note: 'C6', length: 0.09, decay: 0.09, sustain: 0, vibrato: [1, 12] },
       // The captive is shot by its own side: a sour two-note drop.
       captivelost: { level: 'action', parts: [
         { wave: 'pulse25', note: 'F5', length: 0.08 },

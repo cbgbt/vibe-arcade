@@ -10,6 +10,7 @@
 // (sound.js) and runs the screens: ready (the lobby), play and over.
 
 const ART = BugBash.ART;
+const FX = BugBash.EFFECTS;
 const RULES = BugBash;
 const { FIELD, SHIP } = RULES;
 const PLAYER_COLORS = [Kit.playerColor(1), Kit.playerColor(2)];
@@ -41,7 +42,7 @@ let game = null;
 let modeTime = 0;
 let clock = 0;
 let banners = [];       // { text, color, time, scale, y }
-let bursts = [];        // Particles in field coordinates.
+const look = FX.createEffects();   // The attack effects (effects.js), in field coordinates.
 let best = loadBest();
 let botRngs = [];
 let showFrameTime = params.has('frametime');
@@ -71,6 +72,12 @@ const shipArt = ART.SHIPS.map((ship, index) => ({
   hijacked: bake(ship.rows, ART.HIJACKED),
   icon: bake(ship.rows, { ...ship.palette, O: PLAYER_COLORS[index] }),
 }));
+// The hit effects' copies of each ship: the race condition's red ghost, the hallucination's glitch slice.
+const silhouette = (rows, color) => Object.fromEntries([...new Set(rows.join(''))].filter((c) => c !== '.').map((c) => [c, color]));
+ART.SHIPS.forEach((ship, index) => {
+  shipArt[index].ghost = bake(ship.rows, silhouette(ship.rows, '#ff6f88'));
+  shipArt[index].slice = bake(ship.rows, { ...silhouette(ship.rows, '#a36bff'), E: '#7af2ff' });
+});
 const bugArt = Object.fromEntries(Object.entries(ART.BUGS).map(([kind, bug]) => [kind, {
   frames: bug.frames.map((rows) => bake(rows, bug.palette)),
   hurt: bug.hurt ? bug.frames.map((rows) => bake(rows, bug.hurt)) : null,
@@ -119,7 +126,7 @@ function enterReady() {
   game = null;
   lobby.reset();
   banners = [];
-  bursts = [];
+  look.clear();
   Kit.music.play('lobby');
 }
 
@@ -133,7 +140,7 @@ function startGame(playing) {
   mode = 'play';
   modeTime = 0;
   banners = [];
-  bursts = [];
+  look.clear();
   fx.clear();
   onEvents(game.events);
 }
@@ -158,16 +165,13 @@ function banner(text, color, options = {}) {
   banners.push({ text, color, time: options.seconds || BANNER_SECONDS, scale: options.scale || 1, y: options.y || 100, slot: options.slot || text });
 }
 
-/** Throw `count` square particles from field position (x, y). */
-function burst(x, y, colors, count, speed = 60, life = 0.4) {
-  for (let i = 0; i < count; i++) {
-    const a = Math.random() * Math.PI * 2;
-    const v = speed * (0.3 + Math.random() * 0.7);
-    bursts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: life * (0.5 + Math.random() * 0.5), color: colors[i % colors.length] });
-  }
-}
+/** Throw square particles from field position (x, y): decoration, fewer when the screen is busy (effects.js). */
+const burst = (...args) => look.burst(...args);
 
-const KILL_COLORS = { bug: ['#b9ff6b', '#46d16a', '#ffffff'], moth: ['#ff4f6d', '#ffd86b', '#ffffff'], boss: ['#a36bff', '#ff8fd0', '#ffffff'] };
+// No white or yellow: those are the enemy shots' colors (effects.js SHOT_COLORS).
+const KILL_COLORS = { bug: ['#b9ff6b', '#46d16a'], moth: ['#ff4f6d', '#ffb0bd'], boss: ['#a36bff', '#ff8fd0'] };
+const SHIP_BURST = ['#cdbcf7', '#7a74a8'];
+
 const playerName = (index) => (game.ships.filter((ship) => ship.playing).length > 1 ? `P${index + 1} ` : '');
 
 /** Play and show the events of one step, in the step they happen. */
@@ -175,6 +179,7 @@ function onEvents(events) {
   for (const event of events) {
     const type = event.type;
     if (type === 'stage') {
+      look.clear();
       Kit.music.play(event.challenge ? 'hackathon' : 'sprint', { fade: 0.05 });
       if (event.challenge) {
         banner('HACKATHON', GOOD, { scale: 2, y: 82, seconds: 2.2, slot: 'stage' });
@@ -186,34 +191,38 @@ function onEvents(events) {
       Kit.sound.play('shot', { pitch: SHOT_PITCH[event.player] });
     } else if (type === 'damage') {
       Kit.sound.play('damage');
-      burst(event.x, event.y, ['#7af2ff', '#ffffff'], 5, 40, 0.25);
+      burst(event.x, event.y, ['#7af2ff', '#2fb8d1'], 5, 40, 0.25);
     } else if (type === 'kill') {
       Kit.sound.play(event.kind === 'boss' ? 'killboss' : 'kill');
       burst(event.x, event.y, KILL_COLORS[event.kind], event.kind === 'boss' ? 16 : 10, event.kind === 'boss' ? 80 : 60);
-      if (event.points >= 400 || (game.challenge && event.points >= 160)) fx.pop(String(event.points), event.x, event.y - 6, '#ffd86b');
+      if (event.points >= 400 || (game.challenge && event.points >= 160)) fx.pop(String(event.points), event.x, event.y - 6, TEXT_LIGHT);
     } else if (type === 'dive') {
       Kit.sound.play('dive');
+    } else if (type === 'enemyShot') {
+      Kit.sound.play('shot' + event.by);
     } else if (type === 'beam') {
       Kit.sound.play('beam');
     } else if (type === 'captured') {
       stop.start(Kit.feel.FEEL.hitstop.medium);
-      fx.shake(2);
+      fx.shake(FX.LIMITS.shake.captured);
       Kit.sound.play('captured');
+      look.captured(event.player, game.ships[event.player].x, SHIP.y);
       banner(`${playerName(event.player)}CONTEXT HIJACKED`, ALARM, { slot: 'p' + event.player, y: 118 });
     } else if (type === 'shipLost' && event.why === 'hit') {
       stop.start(Kit.feel.FEEL.hitstop.heavy);
-      fx.shake(3);
-      Kit.sound.play('lost');
-      burst(event.x, SHIP.y, [PLAYER_COLORS[event.player], '#ffffff', '#ffd86b'], 22, 90, 0.6);
+      fx.shake(FX.LIMITS.shake.hit);
+      Kit.sound.play('lost' + event.by);
+      look.hit(event.by, event.player, event.x, SHIP.y);
+      burst(event.x, SHIP.y, [PLAYER_COLORS[event.player], ...SHIP_BURST], 8, 70, 0.5);
       const ship = game.ships[event.player];
       if (ship.state === 'waiting') banner(`${playerName(event.player)}REVERTED TO CHECKPOINT`, PLAYER_COLORS[event.player], { slot: 'p' + event.player, y: 118 });
     } else if (type === 'playerOut' && game.ships.filter((ship) => ship.playing).length > 1) {
       banner(`P${event.player + 1} BUILD FAILED`, ALARM, { slot: 'p' + event.player, y: 118, seconds: 3 });
     } else if (type === 'halfLost') {
       stop.start(Kit.feel.FEEL.hitstop.medium);
-      fx.shake(2);
-      Kit.sound.play('lost');
-      burst(event.x, SHIP.y, ['#ffffff', '#ffd86b'], 14, 80, 0.5);
+      fx.shake(FX.LIMITS.shake.half);
+      Kit.sound.play('lost' + event.by);
+      look.hit(event.by, event.player, event.x, SHIP.y, { away: event.x < game.ships[event.player].x ? -1 : 1, ship: event.partner });
       banner('SUBAGENT LOST', QUIET_TEXT, { slot: 'p' + event.player, y: 118 });
     } else if (type === 'freed') {
       Kit.sound.play('freed');
@@ -223,12 +232,13 @@ function onEvents(events) {
       banner(`${playerName(event.player)}SUBAGENT ONLINE`, GOOD, { slot: 'free', y: 118 });
     } else if (type === 'captiveLost' || type === 'captiveLeaves') {
       Kit.sound.play('captivelost');
-      if (type === 'captiveLost') burst(event.x, event.y, ['#ff3b5c', '#ffffff'], 12, 60);
+      if (type === 'captiveLost') burst(event.x, event.y, ['#ff3b5c', '#ff8fa3'], 12, 60);
       banner('CONTEXT LOST', QUIET_TEXT, { slot: 'free', y: 118 });
     } else if (type === 'extraLife') {
       Kit.sound.play('extra');
       fx.pop('+1 SHIP', game.ships[event.player].x, SHIP.y - 20, PLAYER_COLORS[event.player]);
     } else if (type === 'respawn') {
+      look.respawn(event.player);
       Kit.sound.play('respawn');
     } else if (type === 'results') {
       if (event.perfect) {
@@ -298,14 +308,8 @@ function updateOver() {
 function update(dt) {
   clock += dt;
   fx.update(dt);
-  for (const p of bursts) {
-    p.x += p.vx * dt;
-    p.y += p.vy * dt;
-    p.vx *= 0.96;
-    p.vy *= 0.96;
-    p.life -= dt;
-  }
-  bursts = bursts.filter((p) => p.life > 0);
+  look.attract = Kit.attract;
+  look.update(dt, mode === 'ready' ? null : game);
   banners.forEach((item) => { item.time -= dt; });
   banners = banners.filter((item) => item.time > 0);
   for (const star of stars) {
@@ -357,19 +361,37 @@ function drawBeam(enemy, x, y) {
     const half = Math.round(3 + t * (RULES.BEAM.halfWidth - 3));
     const band = Math.floor((row - clock * 40) / 3) % 3;
     ctx.fillStyle = band === 0 ? 'rgb(163 107 255 / 70%)' : band === 1 ? 'rgb(122 242 255 / 45%)' : 'rgb(255 143 208 / 30%)';
-    ctx.fillRect(Math.round(x) - half, Math.round(row), half * 2 + 1, 1);
+    // The hallucination's glitch: a few bands jump sideways by a pixel or two.
+    const jump = Math.floor(row / 4 + clock * 12) % 7 === 0 ? (Math.floor(clock * 24) % 2 ? 2 : -2) : 0;
+    ctx.fillRect(Math.round(x) - half + jump, Math.round(row), half * 2 + 1, 1);
   }
 }
 
-function drawEnemies(alpha) {
+/** The frames of an enemy now. */
+function enemyFrames(enemy) {
+  const art = bugArt[enemy.kind];
+  return enemy.kind === 'boss' && enemy.hp < 2 ? art.hurt : art.frames;
+}
+
+/** Decoration behind the enemies: the race conditions' double-image trails and the beams. */
+function drawBehind(alpha) {
+  for (const enemy of game.enemies) {
+    for (const image of look.trailImages(enemy)) {
+      ctx.globalAlpha = image.alpha;
+      drawTurned(enemyFrames(enemy)[0], image.x, image.y, image.angle + 90);
+    }
+    ctx.globalAlpha = 1;
+    if (enemy.state === 'beam') drawBeam(enemy, Kit.feel.drawX(enemy, alpha), Kit.feel.drawY(enemy, alpha));
+  }
+}
+
+function drawEnemies(alpha, onlyDivers = false) {
   const frame = Math.floor(clock / FLAP_SECONDS) % 2;
   for (const enemy of game.enemies) {
+    if (onlyDivers && !RULES.DIVING.has(enemy.state)) continue;
     const x = Kit.feel.drawX(enemy, alpha);
     const y = Kit.feel.drawY(enemy, alpha);
-    if (enemy.state === 'beam') drawBeam(enemy, x, y);
-    const art = bugArt[enemy.kind];
-    const frames = enemy.kind === 'boss' && enemy.hp < 2 ? art.hurt : art.frames;
-    drawTurned(frames[enemy.state === 'form' ? frame : Math.floor(clock * 6) % 2], x, y, enemy.angle + 90);
+    drawTurned(enemyFrames(enemy)[enemy.state === 'form' ? frame : Math.floor(clock * 6) % 2], x, y, enemy.angle + 90);
   }
 }
 
@@ -406,21 +428,44 @@ function drawShots(alpha) {
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(x, y - 1, 1, 6);
   }
+  // Each kind's own shape, all in the enemy shots' own color (effects.js), last of all: always on top.
   for (const shot of game.enemyShots) {
-    const x = Math.round(Kit.feel.drawX(shot, alpha));
-    const y = Math.round(Kit.feel.drawY(shot, alpha));
-    ctx.fillStyle = '#ff4f6d';
-    ctx.fillRect(x - 1, y - 2, 2, 4);
-    ctx.fillStyle = '#ffd86b';
-    ctx.fillRect(x, y - 1, 1, 2);
+    FX.drawShot(ctx, shot.kind, Math.round(Kit.feel.drawX(shot, alpha)), Math.round(Kit.feel.drawY(shot, alpha)), clock);
   }
 }
 
-function drawBursts() {
-  for (const p of bursts) {
-    ctx.fillStyle = p.color;
-    ctx.fillRect(Math.round(p.x), Math.round(p.y), 2, 2);
+/** Draw the divers and the enemy shots again over the banners, so that no text hides an attack. */
+function drawOnTop(alpha) {
+  ctx.save();
+  ctx.translate(...fx.offset());   // Shaken with the world, as they were drawn under the banners.
+  ctx.beginPath();
+  ctx.rect(FIELD.left, -4, FIELD.width, Kit.HEIGHT + 8);
+  ctx.clip();
+  drawEnemies(alpha, true);
+  for (const shot of game.enemyShots) {
+    FX.drawShot(ctx, shot.kind, Math.round(Kit.feel.drawX(shot, alpha)), Math.round(Kit.feel.drawY(shot, alpha)), clock);
   }
+  ctx.restore();
+}
+
+/** The boxes of the living ships ([x, y, w, h]), that no decoration covers. */
+function shipBoxes(alpha) {
+  const boxes = [];
+  for (const ship of game.ships) {
+    if (ship.state !== 'alive') continue;
+    const w = ship.dual ? SHIP.width * 2 : SHIP.width;
+    boxes.push([Math.round(Kit.feel.drawX(ship, alpha) - w / 2), SHIP.y - 9, w, 17]);
+  }
+  return boxes;
+}
+
+/** The attack effects (effects.js): the hits and the particles, behind everything that plays, away from the ships. */
+function drawEffects(alpha) {
+  ctx.save();
+  FX.guard(ctx, FIELD, shipBoxes(alpha));
+  FX.drawHits(ctx, look, (hit) => ({ image: shipArt[hit.ship].normal, ghost: shipArt[hit.ship].ghost, slice: shipArt[hit.ship].slice }));
+  FX.drawParticles(ctx, look);
+  ctx.restore();
 }
 
 /** Draw a player's side panel: name, score and the ships in reserve. */
@@ -535,16 +580,21 @@ function draw(alpha) {
     ctx.beginPath();
     ctx.rect(FIELD.left, -4, FIELD.width, Kit.HEIGHT + 8);
     ctx.clip();
+    // Decoration first, at the back; then what plays, at full brightness, with the shots on top.
+    ctx.globalAlpha = FX.LIMITS.starAlpha;
     drawStars();
+    ctx.globalAlpha = 1;
+    drawBehind(alpha);
+    drawEffects(alpha);
     drawEnemies(alpha);
     drawCaptive(alpha);
     drawShips(alpha);
     drawShots(alpha);
-    drawBursts();
     ctx.restore();
     ctx.restore();
     drawHud();
     drawBanners();
+    if (mode === 'play') drawOnTop(alpha);
     if (mode === 'over') drawOver();
   }
   fx.draw(ctx);
