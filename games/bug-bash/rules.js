@@ -189,7 +189,7 @@
   const CURVE = {
     speed:     [0, 0.85, 0.22, 1.45],   // x110 px/s for flight and dives.
     diveEvery: [0, 2.0, -0.55, 0.55],   // s between two dives once the formation is full.
-    maxDivers: [0, 2, 1.3, 5],          // Dives at once (escorts not counted): 2, a 3rd at stage 4, a 4th at 6.
+    maxDivers: [0, 2, 1.3, 5],          // Dives at once (escorts not counted): 2, a 3rd at stage 4, a 4th at 5.
     shots:     [0, 1, 0.62, 3],         // Shots that one diver can fire: 2 from stage 6.
     shotSpeed: [0, 100, 12, 150],       // px/s of an enemy shot.
     entryFire: [0.5, 0.2, 0.1, 0.5],    // Chance that an enemy fires once while it flies in: stage 2 on.
