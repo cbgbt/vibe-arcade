@@ -74,9 +74,9 @@ function crescent(ctx, x, y, radius, cutX, cutY, cutRadius, color) {
 const GHOSTY = ['....OOOOOO....', '..OOWWWWWWOO..', '.OWWWWWWWWWWO.', '.OWWWWWWWWWWO.', 'OWWWEEWWEEWWWO', 'OWWWEEWWEEWWWO', 'OWWWEEWWEEWWWO',
   'OWWWWWWWWWWWWO', 'OWWWWPPPPWWWWO', 'OWWWWWWWWWWWWO', 'OSWWWWWWWWWWSO', 'OSSWWWWWWWWSSO', 'OSSSWWWWWWSSSO', 'OWSSWWWWWWSSWO', 'OWWSWWWWWWSWWO',
   'OWW.OWWWWO.WWO', '.OO..OOOOO.OO.'];
-const HOOK = ['....OOOOOO....', '..OOTTTTTTOO..', '.OTTTTTTTTTTO.', 'OTTTTTTTTTTTTO', 'OTVVVVVVVVVVTO', 'OTVEEVVVVEEVTO', 'OTVVVVVVVVVVTO',
-  'OTTTTTTTTTTTTO', 'OTTTTTTTTTTHHO', '.OTTTTTTTTHOOH', '.OTTDDDDTTHO.H', '.OTTTTTTTTHOHH', '.OTTTTTTTTTHH.', '.OTTTTTTTTTO..', '..OTTO..OTTO..',
-  '.OOTTO..OTTOO.', '.OOOOO..OOOOO.'];
+const KIRO = ['....OOOOOO....', '...OBBBBBBOO..', '..OBBBBBBBBBO.', '..OBBBBBBBBBBO', '.OBBBBBBBBBBBO', '.OBBBBBBEBBEBO', '.OBBBBBBEBBEBO',
+  '.OBBBBBBEBBEBO', '.OBBBBBBBBBBBO', 'OOBBBBBBBBBBBO', 'OBBBBBBBBBBBBO', 'OBBBBBBBBBBBBO', 'OOOBBBBBBBBBBO', '..OBBBBBBBBBO.', '..OBBBBBBBBBO.',
+  '..OBBOBBBOBBO.', '...OO.OOO.OO..'];
 const BUG = ['.a.....a.', '..a...a..', '..bbbbb..', '.bcbbbcb.', 'bbbdbdbbb', 'b.bbbbb.b', '..b...b..', '.b.....b.'];
 const MOTH = ['r...a.a...r', 'rr..aaa..rr', 'rrr.bbb.rrr', 'rrrrbcbrrrr', '.rrsbbbsrr.', '..rsbbbsr..', '...r.b.r...', '.....b.....'];
 const BOSS = ['..a.......a..', '...a.....a...', '..ppppppppp..', '.ppwwwwwwwpp.', 'ppwwwkkkwwwpp', 'ppwwwkkkwwwpp', '.ppwwwwwwwpp.', 'p.ppppppppp.p',
@@ -214,9 +214,9 @@ const COVERS = {
     }
     Kit.sprite(ctx, BOSS, boss, bx, 108, 2);
     Kit.sprite(ctx, GHOSTY, { O: '#ff3b5c', W: '#ffc2cc', S: '#ff8fa3', E: '#3a0010', P: '#ffe066' }, bx + 6, 140, 1);
-    // The dual fighter: Ghosty and Hook side by side.
+    // The dual fighter: Ghosty and Kiro in black side by side.
     Kit.sprite(ctx, GHOSTY, { O: '#4aa8ff', W: '#f2ecff', S: '#cdbcf7', E: '#1a1030', P: '#ff8fd0' }, 78, 150, 2);
-    Kit.sprite(ctx, HOOK, { O: '#ffcf3f', T: '#2fd1b8', V: '#10303a', E: '#fff27a', D: '#1aa08c', H: '#d9dce6' }, 106, 150, 2);
+    Kit.sprite(ctx, KIRO, { O: '#ffcf3f', B: '#1d1930', E: '#f2ecff' }, 106, 150, 2);
     ctx.fillStyle = '#ffffff';
     [[91, 120], [119, 112], [91, 98]].forEach(([x, y]) => ctx.fillRect(x, y, 1, 6));
     title(ctx, ['BUG', 'BASH'], 12, '#a36bff', '#2a1060');

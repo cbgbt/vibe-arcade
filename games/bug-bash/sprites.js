@@ -1,8 +1,8 @@
 // sprites.js: the pixel art of Bug Bash, as rows of letters for Kit.sprite().
 //
-// The ships are Ghosty (Player 1) and Hook (Player 2), copied from
-// games/kiro-bros/sprites.js (a game folder must work alone); their outline
-// takes the color of the player. The three ranks of bugs are drawn for this
+// The ships are Ghosty (Player 1), copied from games/kiro-bros/sprites.js (a
+// game folder must work alone), and Kiro in black (Player 2), drawn from the
+// Kiro icon; their outline takes the color of the player. The three ranks of bugs are drawn for this
 // game. All art here is original.
 (() => {
   const BB = (globalThis.BugBash = globalThis.BugBash || {});
@@ -32,32 +32,35 @@
       palette: { O: '#5b2bc4', W: '#f2ecff', S: '#cdbcf7', E: '#1a1030', P: '#ff8fd0' },
     },
     {
-      name: 'HOOK',
+      // Player 2: the Kiro ghost of the Kiro icon (kiro-extension's kiro-icon.png and kiricons kiro.svg), in
+      // black: a round head, two small eyes right of the middle, an arm out on the left and three lobes at the
+      // bottom. Its outline takes Player 2's yellow, so the black body stands out on the dark field.
+      name: 'KIRO',
       rows: [
         '....OOOOOO....',
-        '..OOTTTTTTOO..',
-        '.OTTTTTTTTTTO.',
-        'OTTTTTTTTTTTTO',
-        'OTVVVVVVVVVVTO',
-        'OTVEEVVVVEEVTO',
-        'OTVVVVVVVVVVTO',
-        'OTTTTTTTTTTTTO',
-        'OTTTTTTTTTTHHO',
-        '.OTTTTTTTTHOOH',
-        '.OTTDDDDTTHO.H',
-        '.OTTTTTTTTHOHH',
-        '.OTTTTTTTTTHH.',
-        '.OTTTTTTTTTO..',
-        '..OTTO..OTTO..',
-        '.OOTTO..OTTOO.',
-        '.OOOOO..OOOOO.',
+        '...OBBBBBBOO..',
+        '..OBBBBBBBBBO.',
+        '..OBBBBBBBBBBO',
+        '.OBBBBBBBBBBBO',
+        '.OBBBBBBEBBEBO',
+        '.OBBBBBBEBBEBO',
+        '.OBBBBBBEBBEBO',
+        '.OBBBBBBBBBBBO',
+        'OOBBBBBBBBBBBO',
+        'OBBBBBBBBBBBBO',
+        'OBBBBBBBBBBBBO',
+        'OOOBBBBBBBBBBO',
+        '..OBBBBBBBBBO.',
+        '..OBBBBBBBBBO.',
+        '..OBBOBBBOBBO.',
+        '...OO.OOO.OO..',
       ],
-      palette: { O: '#0b6b5e', T: '#2fd1b8', V: '#10303a', E: '#fff27a', D: '#1aa08c', H: '#d9dce6' },
+      palette: { O: '#5b2bc4', B: '#1d1930', E: '#f2ecff' },
     },
   ];
 
   // A hijacked ship: the same shape in the colors of an alarm.
-  const HIJACKED = { O: '#ff3b5c', W: '#ffc2cc', S: '#ff8fa3', E: '#3a0010', P: '#ffe066', T: '#ff8fa3', V: '#3a0010', D: '#ff5c7a', H: '#ffe0e6' };
+  const HIJACKED = { O: '#ff3b5c', W: '#ffc2cc', S: '#ff8fa3', E: '#3a0010', P: '#ffe066', T: '#ff8fa3', V: '#3a0010', D: '#ff5c7a', H: '#ffe0e6', B: '#ff8fa3' };
 
   // The bugs face up. Two frames each: the wings or legs move.
   const BUGS = {
@@ -92,5 +95,22 @@
     },
   };
 
-  BB.ART = { SHIPS, HIJACKED, BUGS };
+  // Half-size ghosts (7 x 8) for the subagents: Player 1's white one and Player 2's black one, in the
+  // same Kiro shape. O takes the player's color, as on the ships.
+  const SUBAGENT_ROWS = [
+    '..OOOO.',
+    '.OWWWWO',
+    'OWWEWEO',
+    'OWWEWEO',
+    'OWWWWWO',
+    'OWWWWWO',
+    'OWWWWWO',
+    '.OO.OO.',
+  ];
+  const SUBAGENTS = [
+    { name: 'GHOSTY', rows: SUBAGENT_ROWS, palette: { O: '#5b2bc4', W: '#f2ecff', E: '#1a1030' } },
+    { name: 'KIRO', rows: SUBAGENT_ROWS, palette: { O: '#5b2bc4', W: '#1d1930', E: '#f2ecff' } },
+  ];
+
+  BB.ART = { SHIPS, HIJACKED, BUGS, SUBAGENTS };
 })();

@@ -5,6 +5,13 @@
 // One person alone at a computer may reach for the arrows or for A / D, and
 // for Space, J or Enter. So in a 1-player game both key sets drive the one
 // ship. With two players, or on the cabinet, each input drives its own ship.
+//
+// Two people at one laptop keyboard sit side by side: Player 1 on the left
+// with A / D and Space under the thumb, Player 2 on the right with the arrow
+// keys, firing with ↑. Each fires with the hand that moves, and the hands stay
+// apart. Other keys people try also fire, always for the player on that side
+// (EXTRA_FIRE). arcade-keys.js is shared with the other games, so the keys it
+// does not bind as fire are handled here.
 
 (() => {
   const NS = (globalThis.BugBash = globalThis.BugBash || {});
@@ -12,12 +19,48 @@
   /** The keys a screen teaches: 'solo' for a 1-player game, else 0 or 1 for a player of two. */
   const KEYS = {
     solo: { move: ['←', '→'], fire: 'SPACE' },
-    duo: [{ move: ['A', 'D'], fire: 'J' }, { move: ['←', '→'], fire: 'ENTER' }],
+    duo: [{ move: ['A', 'D'], fire: 'SPACE' }, { move: ['←', '→'], fire: '↑' }],
   };
 
   /** The keys of `who`: 'solo', 0 or 1. */
   function keysOf(who) {
     return who === 'solo' ? KEYS.solo : KEYS.duo[who];
+  }
+
+  /**
+   * Keys that also fire, by player (0 or 1), besides the kit's fire keys
+   * (Space, J for Player 1; Enter for Player 2). W and ↑ are the kit's "up",
+   * which Bug Bash does not use; F, / and right Shift the kit does not bind.
+   */
+  const EXTRA_FIRE = { KeyW: 0, KeyF: 0, ArrowUp: 1, Slash: 1, ShiftRight: 1 };
+  // The extra keys the kit does not bind: their browser action (Firefox's quick find on /) is stopped here.
+  const UNBOUND_EXTRA = ['KeyF', 'Slash', 'ShiftRight'];
+
+  /**
+   * The presses of the EXTRA_FIRE keys, as the kit keeps the presses of its
+   * own keys: a key held down (or repeating) fires once, and take() gives each
+   * player's presses since the last step and forgets them.
+   */
+  function extraFire() {
+    const held = new Set();
+    let pressed = [false, false];
+    return {
+      /** A keydown; return the player it fires for, or -1. */
+      down(code, repeat = false) {
+        const player = EXTRA_FIRE[code];
+        if (player === undefined) return -1;
+        if (!repeat && !held.has(code)) pressed[player] = true;
+        held.add(code);
+        return player;
+      },
+      up(code) { held.delete(code); },
+      clear() { held.clear(); pressed = [false, false]; },
+      take() {
+        const out = pressed;
+        pressed = [false, false];
+        return out;
+      },
+    };
   }
 
   /** The name to show for a key that fires (`code` is a KeyboardEvent code), or null. */
@@ -41,21 +84,23 @@
 
   /**
    * The move and fire of each ship for one step. `inputs` are Kit.inputs
-   * (x, mainPressed, pad); `playing` has a boolean for each player.
+   * (x, mainPressed, pad); `playing` has a boolean for each player; `extra`
+   * is extraFire().take().
    * In a 1-player game the other player's input also drives the ship, unless
    * a gamepad (the cabinet's other panel) is on that slot: a panel drives only
    * its own ship.
    */
-  function shipInputs(inputs, playing) {
+  function shipInputs(inputs, playing, extra = [false, false]) {
     const solo = playing.filter(Boolean).length === 1;
     return playing.map((isIn, i) => {
       if (!isIn) return { x: 0, fire: false };
       const own = inputs[i];
       const other = inputs[1 - i];
-      if (!solo || !other || other.pad) return { x: own.x, fire: own.mainPressed };
-      return { x: own.x || other.x, fire: own.mainPressed || other.mainPressed };
+      const fire = own.mainPressed || extra[i];
+      if (!solo || !other || other.pad) return { x: own.x, fire };
+      return { x: own.x || other.x, fire: fire || other.mainPressed || extra[1 - i] };
     });
   }
 
-  NS.controls = { KEYS, keysOf, fireKeyName, startChoice, BACK_CODES, BACK_NAME, shipInputs };
+  NS.controls = { KEYS, EXTRA_FIRE, UNBOUND_EXTRA, extraFire, keysOf, fireKeyName, startChoice, BACK_CODES, BACK_NAME, shipInputs };
 })();

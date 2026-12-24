@@ -1,4 +1,4 @@
-// Bug Bash: a fixed shooter. Ghosty (Player 1) and Hook (Player 2) move
+// Bug Bash: a fixed shooter. Ghosty (Player 1) and Kiro in black (Player 2) move
 // left and right along the bottom and fire up at the bugs of a sprint: they
 // fly in, settle in a formation, then dive and shoot. A hallucination can
 // hijack a ship with its beam; shoot it while it dives and the ship comes
@@ -40,6 +40,7 @@ const stop = Kit.feel.hitstop();
 const lobby = Kit.lobby(2);
 const LOBBY_SECONDS = 3;            // The kit's time from the last join to the start.
 const HINT_SECONDS = 8;             // The first sprint's key hints go when a player has moved and fired, or after this.
+const IDLE_FIRE_SECONDS = 6;        // A player who has not fired for this long while bugs fly sees the fire key again.
 const TIP_SECONDS = 4;
 const PAIR_SECONDS = 4;             // The 2-player key screen starts the game by itself after this.
 const PAIR_LOCK_SECONDS = 0.5;      // A fire press this soon after choosing 2 players does not skip the key screen.
@@ -64,6 +65,8 @@ const workTimes = [];   // ms of update + draw in a frame.
 let lastFrame = null;
 let fireKey = [null, null];   // The name of the fire key each player pressed last, to say "the same key starts now".
 let learned = [];             // For each player in the first sprint: { moved, fired }.
+let idleFire = [0, 0];        // Seconds since each player fired, counted while a sprint is running.
+const extraFire = CONTROLS.extraFire();   // The fire keys the kit does not bind as fire (controls.js EXTRA_FIRE).
 let keyChoice = null;         // 'solo' or 'pair': a keyboard fire key pressed since the last step.
 let pairTime = null;          // Seconds on the 2-player key screen, or null when it is not shown.
 
@@ -191,6 +194,7 @@ function startGame(playing) {
   mode = 'play';
   modeTime = 0;
   learned = playing.map(() => ({ moved: false, fired: false }));
+  idleFire = [0, 0];
   banners = [];
   labels = [];
   look.clear();
@@ -382,9 +386,9 @@ function onEvents(events) {
 // ------------------------------------------------------------- steps
 
 /** The input of each player for this step: from the panel, or from the bot in a demo. */
-function inputsOf() {
+function inputsOf(extra) {
   if (Kit.attract) return game.ships.map((ship, i) => (ship.playing ? RULES.bot(game, i, botRngs[i]) : { x: 0, fire: false }));
-  return CONTROLS.shipInputs(Kit.inputs, game.ships.map((ship) => ship.playing));
+  return CONTROLS.shipInputs(Kit.inputs, game.ships.map((ship) => ship.playing), extra);
 }
 
 /** Mark every moving thing before the step, for smooth drawing. */
@@ -406,12 +410,13 @@ function unmarkJumps() {
   }
 }
 
-function updatePlay(dt) {
+function updatePlay(dt, extra) {
   markAll();
-  const inputs = inputsOf();
+  const inputs = inputsOf(extra);
   inputs.forEach((input, i) => {
     if (input.x) learned[i].moved = true;
     if (input.fire) learned[i].fired = true;
+    idleFire[i] = input.fire || game.phase !== 'play' ? 0 : idleFire[i] + dt;
   });
   const events = RULES.step(game, inputs);
   unmarkJumps();
@@ -463,11 +468,12 @@ function update(dt) {
   modeTime += dt;
   const choice = keyChoice;
   keyChoice = null;
+  const extra = extraFire.take();   // Taken in every step, so a press on another screen never fires in play.
   if (mode === 'ready') {
     if (Kit.attract) startGame([true, true]);
-    else updateReady(dt, choice);
+    else updateReady(dt, choice, extra);
   } else if (mode === 'play') {
-    updatePlay(dt);
+    updatePlay(dt, extra);
   } else {
     updateOver(choice);
   }
@@ -479,11 +485,11 @@ function update(dt) {
  * keys and then starts. A gamepad press uses the kit's lobby: each panel
  * joins its own player, and the game starts a short time after the last join.
  */
-function updateReady(dt, choice) {
+function updateReady(dt, choice, extra) {
   if (pairTime !== null) {
     pairTime += dt;
     lobby.seconds = PAIR_SECONDS - pairTime;
-    const fire = Kit.inputs.some((input) => input.mainPressed);
+    const fire = Kit.inputs.some((input) => input.mainPressed) || extra.includes(true);
     if ((fire && pairTime > PAIR_LOCK_SECONDS) || pairTime >= PAIR_SECONDS) startGame([true, true]);
     return;
   }
@@ -744,6 +750,60 @@ function drawHud() {
   Kit.text(ctx, String(game.stage), stageSide + 30, 150, { color: ACCENT, align: 'center', scale: 2 });
 }
 
+/** A small lit key cap (the name in the background color on the player's color), with its top at row y; return its width. */
+function smallKey(x, y, label, color) {
+  const pad = label.length > 1 ? 1 : 2;
+  const w = Kit.textWidth(label) + 2 * pad;
+  ctx.fillStyle = color;
+  ctx.fillRect(x, y, w, 9);
+  Kit.text(ctx, label, x + pad, y + 1, { color: BG });
+  return w;
+}
+
+/**
+ * At the bottom of the side panels, for the whole game: each player's fire key and FIRE in that player's
+ * color, under HI and SPRINT (and in a 1-player game the move keys above it). Outside the field: it never
+ * covers play. A gamepad or the cabinet shows the panel map instead.
+ */
+function drawKeyStrip() {
+  if (mode !== 'play' || Kit.attract) return;
+  const playing = game.ships.filter((ship) => ship.playing);
+  const solo = playing.length === 1;
+  const y = 168;   // The top of the key caps (9 px): rows 168 to 176.
+  const width = NOTES.PANEL.width;
+  const row = (left, top, keys, word, color) => {
+    const total = keys.reduce((sum, key) => sum + Kit.textWidth(key) + 2 * (key.length > 1 ? 1 : 2) + 2, 0) + Kit.textWidth(word);
+    let x = left + Math.round((width - total) / 2);
+    for (const key of keys) x += smallKey(x, top, key, color) + 2;
+    Kit.text(ctx, word, x, top + 1, { color, shadow: '#000' });
+  };
+  for (const ship of playing) {
+    const left = panelLeft(ship.index);
+    const color = PLAYER_COLORS[ship.index];
+    if (!onKeyboard()) {
+      hintLine(left + width / 2, y + 4, [{ map: { buttons: [Kit.BUTTON.main], player: ship.index + 1 } }, { word: 'FIRE', color }]);
+      continue;
+    }
+    const keys = CONTROLS.keysOf(solo ? 'solo' : ship.index);
+    if (solo || ship.index === 0) {
+      row(left, y, [keys.fire], 'FIRE', color);
+      // The move keys above: in a 2-player game they fit only in Player 1's panel, between HI's number and FIRE.
+      row(left, solo ? y - 13 : y - 10, keys.move, 'MOVE', color);
+    } else {
+      // Player 2's panel has SPRINT's big number above: the move keys go on FIRE's line, a gap before the fire key.
+      const moveW = keys.move.reduce((sum, key) => sum + Kit.textWidth(key) + 6, 0);
+      const fireW = Kit.textWidth(keys.fire) + 4 + 2 + Kit.textWidth('FIRE');
+      const total = moveW + 2 + fireW;
+      const x0 = left + Math.round((width - total) / 2);
+      let x = x0;
+      for (const key of keys.move) x += smallKey(x, y, key, color) + 2;
+      x += 2;
+      x += smallKey(x, y, keys.fire, color) + 2;
+      Kit.text(ctx, 'FIRE', x, y + 1, { color, shadow: '#000' });
+    }
+  }
+}
+
 function drawBanners() {
   const fading = (item) => item.time < 0.3 && Math.floor(item.time * 20) % 2 === 0;
   for (const item of banners) {
@@ -856,11 +916,16 @@ function captureTip(player) {
 
 /** In the first seconds, the move and fire keys beside each ship, until its player has used both. */
 function drawFirstHints(alpha) {
-  if (mode !== 'play' || Kit.attract || modeTime > HINT_SECONDS) return;
+  if (mode !== 'play' || Kit.attract) return;
   const solo = game.ships.filter((ship) => ship.playing).length === 1;
+  const early = modeTime <= HINT_SECONDS;
   game.ships.forEach((ship, i) => {
-    const done = learned[i];
-    if (!ship.playing || ship.state !== 'alive' || !done || (done.moved && done.fired)) return;
+    const learnt = learned[i];
+    if (!ship.playing || ship.state !== 'alive' || !learnt) return;
+    // After the first seconds only the fire key comes back, while a player has not fired for a while.
+    const idle = idleFire[i] > IDLE_FIRE_SECONDS && Math.floor(clock * 2) % 2 === 0;
+    const done = early ? learnt : { moved: true, fired: !idle };
+    if (done.moved && done.fired) return;
     const who = solo ? 'solo' : i;
     const color = PLAYER_COLORS[i];
     const x = Math.round(shipDrawX(ship, alpha));
@@ -1013,6 +1078,7 @@ function draw(alpha) {
     ctx.restore();
     ctx.restore();
     drawHud();
+    drawKeyStrip();
     drawBanners();
     drawFirstHints(alpha);
     if (mode !== 'ready') drawLabelsInField();
@@ -1194,6 +1260,18 @@ if (preview) {
     times: () => ({ work: [...workTimes], frame: [...frameTimes] }),
   };
 }
+
+// The fire keys that only this game binds (controls.js EXTRA_FIRE), each for the player on its side.
+addEventListener('keydown', (event) => {
+  if (Kit.attract || event.altKey || event.ctrlKey || event.metaKey) return;
+  const player = extraFire.down(event.code, event.repeat);
+  if (player < 0 || !CONTROLS.UNBOUND_EXTRA.includes(event.code)) return;
+  event.preventDefault();   // No quick find on / in Firefox.
+  Kit.sound.unlock();
+  ArcadeKeys.useKeyboard(player + 1);
+});
+addEventListener('keyup', (event) => extraFire.up(event.code));
+addEventListener('blur', () => extraFire.clear());
 
 // The frame-time overlay, for a test of speed on the cabinet's computer.
 addEventListener('keydown', (event) => {
