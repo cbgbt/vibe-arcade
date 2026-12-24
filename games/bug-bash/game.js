@@ -11,6 +11,7 @@
 
 const ART = BugBash.ART;
 const RULES = BugBash;
+const CONTROLS = BugBash.controls;
 const { FIELD, SHIP } = RULES;
 const PLAYER_COLORS = [Kit.playerColor(1), Kit.playerColor(2)];
 const SHOT_PITCH = [0, 3];          // Semitones: Player 2's shots are a little higher, to tell them apart.
@@ -34,6 +35,9 @@ const ctx = Kit.screen();
 const fx = Kit.effects();
 const stop = Kit.feel.hitstop();
 const lobby = Kit.lobby(2);
+const LOBBY_SECONDS = 3;            // The kit's time from the last join to the start.
+const HINT_SECONDS = 8;             // The first sprint's key hints go when a player has moved and fired, or after this.
+const TIP_SECONDS = 4;
 const params = new URLSearchParams(location.search);
 
 let mode = 'ready';     // ready | play | over
@@ -48,6 +52,13 @@ let showFrameTime = params.has('frametime');
 const frameTimes = [];  // ms between frames, the last 120.
 const workTimes = [];   // ms of update + draw in a frame.
 let lastFrame = null;
+let fireKey = [null, null];   // The name of the fire key each player pressed last, to say "the same key starts now".
+let learned = [];             // For each player in the first sprint: { moved, fired }.
+
+// On a computer with no gamepad in use, show keys from the first frame, not
+// the cabinet's panel. In the kiosk the menu knows what was used last.
+if (!Kit.attract && !globalThis.frameElement && !ArcadeKeys.player
+    && ![...(navigator.getGamepads ? navigator.getGamepads() : [])].some(Boolean)) ArcadeKeys.useKeyboard(1);
 
 const stars = Array.from({ length: 48 }, () => ({
   x: Kit.random(FIELD.left, FIELD.right), y: Kit.random(0, Kit.HEIGHT), speed: Kit.random(6, 26),
@@ -132,6 +143,7 @@ function startGame(playing) {
   botRngs = playing.map((_, i) => RULES.seeded(seed + 101 + i));
   mode = 'play';
   modeTime = 0;
+  learned = playing.map(() => ({ moved: false, fired: false }));
   banners = [];
   bursts = [];
   fx.clear();
@@ -200,6 +212,7 @@ function onEvents(events) {
       fx.shake(2);
       Kit.sound.play('captured');
       banner(`${playerName(event.player)}CONTEXT HIJACKED`, ALARM, { slot: 'p' + event.player, y: 118 });
+      captureTip();
     } else if (type === 'shipLost' && event.why === 'hit') {
       stop.start(Kit.feel.FEEL.hitstop.heavy);
       fx.shake(3);
@@ -247,12 +260,8 @@ function onEvents(events) {
 
 /** The input of each player for this step: from the panel, or from the bot in a demo. */
 function inputsOf() {
-  return game.ships.map((ship, i) => {
-    if (!ship.playing) return { x: 0, fire: false };
-    if (Kit.attract) return RULES.bot(game, i, botRngs[i]);
-    const input = Kit.inputs[i];
-    return { x: input.x, fire: input.mainPressed };
-  });
+  if (Kit.attract) return game.ships.map((ship, i) => (ship.playing ? RULES.bot(game, i, botRngs[i]) : { x: 0, fire: false }));
+  return CONTROLS.shipInputs(Kit.inputs, game.ships.map((ship) => ship.playing));
 }
 
 /** Mark every moving thing before the step, for smooth drawing. */
@@ -273,7 +282,12 @@ function unmarkJumps() {
 
 function updatePlay(dt) {
   markAll();
-  const events = RULES.step(game, inputsOf());
+  const inputs = inputsOf();
+  inputs.forEach((input, i) => {
+    if (input.x) learned[i].moved = true;
+    if (input.fire) learned[i].fired = true;
+  });
+  const events = RULES.step(game, inputs);
   unmarkJumps();
   onEvents(events);
   if (Kit.attract && game.stage > DEMO_STAGES) enterOver();
@@ -285,11 +299,16 @@ function updateOver() {
     markAll();
     RULES.step(game, game.ships.map(() => ({ x: 0, fire: false })));
   }
-  const pressed = Kit.inputs.some((input) => input.mainPressed);
+  const pressed = Kit.inputs.findIndex((input) => input.mainPressed);
   if (Kit.attract) {
     if (modeTime > DEMO_OVER_SECONDS) startGame([true, true]);
-  } else if ((pressed && modeTime > OVER_LOCK_SECONDS) || modeTime > OVER_IDLE_SECONDS) {
-    Kit.sound.play('select');
+  } else if (pressed >= 0 && modeTime > OVER_LOCK_SECONDS) {
+    // Play again: the player who pressed is in at once, and the other can still join.
+    enterReady();
+    lobby.joined[pressed] = true;
+    lobby.seconds = LOBBY_SECONDS;
+    Kit.sound.play('join', { pitch: 2 * pressed });
+  } else if (modeTime > OVER_IDLE_SECONDS) {
     enterReady();
   }
 }
@@ -469,22 +488,151 @@ function drawBanners() {
   }
 }
 
-/** Draw the ready screen: the name, the bugs and their points, how to play, and the lobby. */
+// ------------------------------------------------------------- hints
+
+/** True when hints show keys; false for the cabinet's panel map (or a gamepad). */
+const onKeyboard = () => Boolean(ArcadeKeys.player) && !Kit.attract;
+
+/** The width of one part of a hint line: { word }, { key } or { map: Kit.control options }. */
+function partWidth(part, scale) {
+  if (part.word !== undefined) return Kit.textWidth(part.word, scale);
+  if (part.key !== undefined) return Kit.textWidth(part.key, scale) + 8 * scale;
+  return Kit.MAP_WIDTH * scale;
+}
+
+/** Draw a key cap with its middle at row y. `lit` fills it, for the key to press now. */
+function drawKey(x, y, label, color, scale = 1, lit = false) {
+  const w = partWidth({ key: label }, scale);
+  const h = 12 * scale;
+  const top = Math.round(y - h / 2);
+  ctx.fillStyle = color;
+  ctx.fillRect(x, top, w, h);
+  if (!lit) {
+    ctx.fillStyle = BG;
+    ctx.fillRect(x + scale, top + scale, w - 2 * scale, h - 3 * scale);
+  }
+  Kit.text(ctx, label, x + 4 * scale, top + 2 * scale, { color: lit ? BG : color, scale });
+  return w;
+}
+
+/** Draw words, keys and panel maps in a row, centered on cx, with their middle at row y. */
+function hintLine(cx, y, parts, scale = 1) {
+  const gap = 4 * scale;
+  const total = parts.reduce((sum, part) => sum + partWidth(part, scale), 0) + gap * (parts.length - 1);
+  let x = Math.round(cx - total / 2);
+  for (const part of parts) {
+    if (part.word !== undefined) Kit.text(ctx, part.word, x, Math.round(y - (7 * scale) / 2), { color: part.color || TEXT_LIGHT, scale, shadow: '#000' });
+    else if (part.key !== undefined) drawKey(x, y, part.key, part.color || TEXT_LIGHT, scale, part.lit);
+    else Kit.control(ctx, x, Math.round(y - (Kit.MAP_HEIGHT * scale) / 2), { ...part.map, scale });
+    x += partWidth(part, scale) + gap;
+  }
+}
+
+/** The fire key of `who` ('solo', 0 or 1), or its lit panel map. `name` overrides the key name. */
+function fireParts(who, color, options = {}) {
+  if (onKeyboard()) return [{ key: options.name || CONTROLS.keysOf(who).fire, color, lit: options.lit }];
+  return [{ map: { buttons: options.lit === false ? [] : [Kit.BUTTON.main], player: who === 'solo' ? undefined : who + 1 } }];
+}
+
+/** The move keys of `who`, or the stick on its panel map. */
+function moveParts(who, color) {
+  if (onKeyboard()) return CONTROLS.keysOf(who).move.map((key) => ({ key, color }));
+  return [{ map: { stick: 'lr', player: who === 'solo' ? undefined : who + 1 } }];
+}
+
+/** One line that teaches the move and fire of `who`. */
+function controlsLine(y, who, color, label) {
+  const lead = label ? [{ word: label, color }] : [];
+  hintLine(Kit.WIDTH / 2, y, [...lead, ...moveParts(who, color), { word: 'MOVE', color }, ...fireParts(who, color), { word: 'FIRE', color }]);
+}
+
+/** On a keyboard, before two have joined: the keys each player has once there are two. */
+function duoKeysLine(y) {
+  if (!onKeyboard()) return;
+  const parts = [0, 1].flatMap((i) => {
+    const keys = CONTROLS.keysOf(i);
+    const color = PLAYER_COLORS[i];
+    return [{ word: `P${i + 1}`, color }, ...keys.move.map((key) => ({ key, color })), { key: keys.fire, color }];
+  });
+  hintLine(Kit.WIDTH / 2, y, [{ word: 'IF 2:', color: QUIET_TEXT }, ...parts]);
+}
+
+/** At a capture: say, in plain words, how to get the ship back. */
+function captureTip() {
+  banner('GET THE SHIP BACK:', TEXT_LIGHT, { slot: 'tip', y: 130, seconds: TIP_SECONDS });
+  banner('SHOOT ITS BUG WHEN IT DIVES', TEXT_LIGHT, { slot: 'tip2', y: 140, seconds: TIP_SECONDS });
+}
+
+/** In the first seconds, the move and fire keys beside each ship, until its player has used both. */
+function drawFirstHints(alpha) {
+  if (mode !== 'play' || Kit.attract || modeTime > HINT_SECONDS) return;
+  const solo = game.ships.filter((ship) => ship.playing).length === 1;
+  game.ships.forEach((ship, i) => {
+    const done = learned[i];
+    if (!ship.playing || ship.state !== 'alive' || !done || (done.moved && done.fired)) return;
+    const who = solo ? 'solo' : i;
+    const color = PLAYER_COLORS[i];
+    const x = Math.round(Kit.feel.drawX(ship, alpha));
+    const half = ship.dual ? SHIP.width : SHIP.width / 2;
+    if (!onKeyboard()) {
+      Kit.control(ctx, Kit.feel.clamp(x, FIELD.left + 14, FIELD.right - 14), SHIP.y - 28,
+        { stick: done.moved ? undefined : 'lr', buttons: done.fired ? [] : [Kit.BUTTON.main], player: i + 1, align: 'center', scale: 1 });
+      return;
+    }
+    const keys = CONTROLS.keysOf(who);
+    if (!done.moved) {
+      const w = partWidth({ key: keys.move[0] }, 1);
+      drawKey(Math.max(FIELD.left + 1, x - half - 3 - w), SHIP.y, keys.move[0], color);
+      drawKey(Math.min(FIELD.right - 1 - w, x + half + 3), SHIP.y, keys.move[1], color);
+    }
+    if (!done.fired) {
+      const w = partWidth({ key: keys.fire }, 1);
+      drawKey(Kit.feel.clamp(x - Math.round(w / 2), FIELD.left + 1, FIELD.right - 1 - w), SHIP.y - 17, keys.fire, color);
+    }
+  });
+}
+
+/** Draw the ready screen: the name, then one obvious first action. Before a join: the bugs and their
+ * points, and "1 PLAYER" with its key. After it: the time to the start, the key that starts now, and how
+ * a second player joins. */
 function drawReady() {
   drawStars();
   const bob = Math.round(Math.sin(clock * 2.5) * 1.5);
   Kit.text(ctx, 'BUG BASH', Kit.WIDTH / 2, 8 + bob, { color: ACCENT, scale: 3, align: 'center', shadow: '#2a1060' });
-  const rows = [['boss', 'HALLUCINATION', '150', '#a36bff'], ['moth', 'RACE CONDITION', '80', '#ff4f6d'], ['bug', 'SYNTAX BUG', '50', '#46d16a']];
-  rows.forEach(([kind, name, points, color], i) => {
-    const y = 38 + i * 11;
-    const frame = Math.floor(clock / FLAP_SECONDS) % 2;
-    drawTurned(bugArt[kind].frames[frame], 104, y, 0);
-    Kit.text(ctx, name, 118, y - 3, { color, shadow: '#000' });
-    Kit.text(ctx, points, 226, y - 3, { color: TEXT_LIGHT, align: 'right', shadow: '#000' });
-  });
-  Kit.text(ctx, 'SHOOT A HIJACKER AS IT DIVES TO GET A SUBAGENT', Kit.WIDTH / 2, 70, { color: QUIET_TEXT, align: 'center', shadow: '#000' });
-  Kit.controlRow(ctx, 82, [{ stick: 'lr', text: 'MOVE', color: TEXT_LIGHT }, { buttons: [Kit.BUTTON.main], text: 'FIRE', color: TEXT_LIGHT }]);
-  Kit.drawLobby(ctx, lobby, 115);
+  const blink = Math.floor(clock * 2.5) % 2 === 0;
+  const joined = lobby.joined.map((isIn, i) => (isIn ? i : -1)).filter((i) => i >= 0);
+  if (!joined.length) {
+    const rows = [['boss', 'HALLUCINATION', '150', '#a36bff'], ['moth', 'RACE CONDITION', '80', '#ff4f6d'], ['bug', 'SYNTAX BUG', '50', '#46d16a']];
+    rows.forEach(([kind, name, points, color], i) => {
+      const y = 36 + i * 10;
+      const frame = Math.floor(clock / FLAP_SECONDS) % 2;
+      drawTurned(bugArt[kind].frames[frame], 104, y, 0);
+      Kit.text(ctx, name, 118, y - 3, { color, shadow: '#000' });
+      Kit.text(ctx, points, 226, y - 3, { color: TEXT_LIGHT, align: 'right', shadow: '#000' });
+    });
+    hintLine(Kit.WIDTH / 2, 80, [...fireParts('solo', TEXT_LIGHT, { lit: blink }), { word: '1 PLAYER' }], 2);
+    controlsLine(108, 'solo', '#c8cce0');
+    hintLine(Kit.WIDTH / 2, 134, [{ word: '2 PLAYERS:', color: PLAYER_COLORS[1] }, ...fireParts(0, PLAYER_COLORS[1], { name: CONTROLS.KEYS.solo.fire }), { word: 'THEN', color: PLAYER_COLORS[1] }, ...fireParts(1, PLAYER_COLORS[1])]);
+    duoKeysLine(152);
+    return;
+  }
+  Kit.text(ctx, `${joined.length} PLAYER GAME STARTS IN`, Kit.WIDTH / 2, 36, { color: TEXT_LIGHT, align: 'center', shadow: '#000' });
+  Kit.text(ctx, String(Math.max(1, Math.ceil(lobby.seconds))), Kit.WIDTH / 2, 46, { color: ACCENT, scale: 3, align: 'center', shadow: '#2a1060' });
+  Kit.text(ctx, 'SEC', Kit.WIDTH / 2 + 12, 60, { color: TEXT_LIGHT, shadow: '#000' });
+  if (joined.length === 1) {
+    const [i] = joined;
+    const other = 1 - i;
+    const name = fireKey[i] || CONTROLS.keysOf(i).fire;
+    hintLine(Kit.WIDTH / 2, 86, [...fireParts(i, PLAYER_COLORS[i], { name, lit: blink }), { word: 'START NOW' }], 2);
+    controlsLine(113, 'solo', '#c8cce0');
+    hintLine(Kit.WIDTH / 2, 137, [{ word: 'FRIEND: PRESS', color: PLAYER_COLORS[other] }, ...fireParts(other, PLAYER_COLORS[other]), { word: 'TO JOIN', color: PLAYER_COLORS[other] }]);
+    duoKeysLine(153);
+  } else {
+    const keys = onKeyboard() ? [...fireParts(0, PLAYER_COLORS[0], { lit: blink }), { word: '/' }, ...fireParts(1, PLAYER_COLORS[1], { lit: blink })] : fireParts('solo', TEXT_LIGHT, { lit: blink });
+    hintLine(Kit.WIDTH / 2, 86, [...keys, { word: 'START' }], 2);
+    controlsLine(112, 0, PLAYER_COLORS[0], 'P1');
+    controlsLine(130, 1, PLAYER_COLORS[1], 'P2');
+  }
 }
 
 /** Draw the end screen: build failed, and each player's shots, hits and hit ratio. */
@@ -506,8 +654,12 @@ function drawOver() {
       Kit.text(ctx, `${label} ${value}`, x, row, { color: TEXT_LIGHT, align: 'center', shadow: '#000' });
     }
   });
-  if (!Kit.attract && modeTime > OVER_LOCK_SECONDS && Math.floor(clock * 2.5) % 2 === 0) {
-    Kit.control(ctx, FIELD.center, 120, { buttons: [Kit.BUTTON.main], text: 'AGAIN', align: 'center' });
+  if (!Kit.attract && modeTime > OVER_LOCK_SECONDS) {
+    // One key per player who played; that player is in at once on the ready screen.
+    const keys = playing.length > 1
+      ? (onKeyboard() ? [...fireParts(0, PLAYER_COLORS[0]), { word: '/' }, ...fireParts(1, PLAYER_COLORS[1])] : fireParts('solo', TEXT_LIGHT))
+      : fireParts(playing[0].index, PLAYER_COLORS[playing[0].index], { name: fireKey[playing[0].index] || CONTROLS.KEYS.solo.fire });
+    hintLine(FIELD.center, 132, [...keys, { word: 'PLAY AGAIN' }]);
   }
 }
 
@@ -545,6 +697,7 @@ function draw(alpha) {
     ctx.restore();
     drawHud();
     drawBanners();
+    drawFirstHints(alpha);
     if (mode === 'over') drawOver();
   }
   fx.draw(ctx);
@@ -553,6 +706,8 @@ function draw(alpha) {
 // The frame-time overlay, for a test of speed on the cabinet's computer.
 addEventListener('keydown', (event) => {
   if (event.code === 'Backquote') showFrameTime = !showFrameTime;
+  const key = ArcadeKeys.binding(event.code);
+  if (key?.button === Kit.BUTTON.main && CONTROLS.fireKeyName(event.code)) fireKey[key.player - 1] = CONTROLS.fireKeyName(event.code);
 });
 
 let updateCost = 0;   // ms of the steps since the last frame.
