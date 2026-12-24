@@ -26,6 +26,20 @@
   }
 
   /**
+   * The ready screen's choice for a key on a keyboard: 'solo' (Player 1's
+   * fire keys) starts 1 player, 'pair' (Player 2's) starts 2. Else null.
+   */
+  function startChoice(code) {
+    if (['Space', 'KeyJ', 'Digit0'].includes(code)) return 'solo';
+    if (['Enter', 'NumpadEnter', 'Numpad1'].includes(code)) return 'pair';
+    return null;
+  }
+
+  // Back from the 2-player key screen. A Mac's "delete" key sends Backspace.
+  const BACK_CODES = ['Backspace', 'Delete'];
+  const BACK_NAME = 'DELETE';
+
+  /**
    * The move and fire of each ship for one step. `inputs` are Kit.inputs
    * (x, mainPressed, pad); `playing` has a boolean for each player.
    * In a 1-player game the other player's input also drives the ship, unless
@@ -43,5 +57,5 @@
     });
   }
 
-  NS.controls = { KEYS, keysOf, fireKeyName, shipInputs };
+  NS.controls = { KEYS, keysOf, fireKeyName, startChoice, BACK_CODES, BACK_NAME, shipInputs };
 })();

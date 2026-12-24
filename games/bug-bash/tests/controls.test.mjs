@@ -91,3 +91,20 @@ test('the fire key a player pressed has a name to show', () => {
   assert.equal(C.fireKeyName('Enter'), 'ENTER');
   assert.equal(C.fireKeyName('KeyA'), null);
 });
+
+test('on a keyboard, Player 1 fire keys start 1 player and Player 2 fire keys start 2', () => {
+  for (const code of ['Space', 'KeyJ', 'Digit0']) {
+    assert.equal(C.startChoice(code), 'solo', code);
+    assert.deepEqual(plain(ArcadeKeys.binding(code)), { player: 1, button: 0 }, code);
+  }
+  for (const code of ['Enter', 'NumpadEnter', 'Numpad1']) {
+    assert.equal(C.startChoice(code), 'pair', code);
+    assert.deepEqual(plain(ArcadeKeys.binding(code)), { player: 2, button: 0 }, code);
+  }
+  for (const code of ['ArrowLeft', 'KeyA', 'Backspace', 'Escape']) assert.equal(C.startChoice(code), null, code);
+});
+
+test('the back keys of the 2-player screen are not bound to any player', () => {
+  for (const code of C.BACK_CODES) assert.equal(ArcadeKeys.binding(code), undefined, code);
+  assert.ok(!C.BACK_CODES.includes('Escape'), 'Escape is the kiosk key that closes the game');
+});

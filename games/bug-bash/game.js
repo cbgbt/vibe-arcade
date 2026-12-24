@@ -39,6 +39,8 @@ const lobby = Kit.lobby(2);
 const LOBBY_SECONDS = 3;            // The kit's time from the last join to the start.
 const HINT_SECONDS = 8;             // The first sprint's key hints go when a player has moved and fired, or after this.
 const TIP_SECONDS = 4;
+const PAIR_SECONDS = 4;             // The 2-player key screen starts the game by itself after this.
+const PAIR_LOCK_SECONDS = 0.5;      // A fire press this soon after choosing 2 players does not skip the key screen.
 const params = new URLSearchParams(location.search);
 
 let mode = 'ready';     // ready | play | over
@@ -55,6 +57,8 @@ const workTimes = [];   // ms of update + draw in a frame.
 let lastFrame = null;
 let fireKey = [null, null];   // The name of the fire key each player pressed last, to say "the same key starts now".
 let learned = [];             // For each player in the first sprint: { moved, fired }.
+let keyChoice = null;         // 'solo' or 'pair': a keyboard fire key pressed since the last step.
+let pairTime = null;          // Seconds on the 2-player key screen, or null when it is not shown.
 
 // On a computer with no gamepad in use, show keys from the first frame, not
 // the cabinet's panel. In the kiosk the menu knows what was used last.
@@ -136,6 +140,7 @@ function enterReady() {
   modeTime = 0;
   game = null;
   lobby.reset();
+  pairTime = null;
   banners = [];
   look.clear();
   Kit.music.play('lobby');
@@ -303,7 +308,7 @@ function updatePlay(dt) {
   if (Kit.attract && game.stage > DEMO_STAGES) enterOver();
 }
 
-function updateOver() {
+function updateOver(choice) {
   if (game && game.phase !== 'over') {
     // The demo's end: the world goes on behind the end screen.
     markAll();
@@ -312,8 +317,12 @@ function updateOver() {
   const pressed = Kit.inputs.findIndex((input) => input.mainPressed);
   if (Kit.attract) {
     if (modeTime > DEMO_OVER_SECONDS) startGame([true, true]);
+  } else if (choice && modeTime > OVER_LOCK_SECONDS) {
+    // Play again on a keyboard: the same two choices as the ready screen.
+    enterReady();
+    choose(choice);
   } else if (pressed >= 0 && modeTime > OVER_LOCK_SECONDS) {
-    // Play again: the player who pressed is in at once, and the other can still join.
+    // Play again on a gamepad: the player who pressed is in at once, and the other can still join.
     enterReady();
     lobby.joined[pressed] = true;
     lobby.seconds = LOBBY_SECONDS;
@@ -337,14 +346,50 @@ function update(dt) {
   }
   if (stop.update(dt)) return;
   modeTime += dt;
+  const choice = keyChoice;
+  keyChoice = null;
   if (mode === 'ready') {
     if (Kit.attract) startGame([true, true]);
-    else if (lobby.update(dt)) startGame(lobby.joined);
+    else updateReady(dt, choice);
   } else if (mode === 'play') {
     updatePlay(dt);
   } else {
-    updateOver();
+    updateOver(choice);
   }
+}
+
+/**
+ * The ready screen. On a keyboard there are two start keys, as on an old
+ * cabinet: Space or J starts 1 player at once, and Enter shows the 2-player
+ * keys and then starts. A gamepad press uses the kit's lobby: each panel
+ * joins its own player, and the game starts a short time after the last join.
+ */
+function updateReady(dt, choice) {
+  if (pairTime !== null) {
+    pairTime += dt;
+    lobby.seconds = PAIR_SECONDS - pairTime;
+    const fire = Kit.inputs.some((input) => input.mainPressed);
+    if ((fire && pairTime > PAIR_LOCK_SECONDS) || pairTime >= PAIR_SECONDS) startGame([true, true]);
+    return;
+  }
+  if (choice && !lobby.joined.includes(true)) {
+    choose(choice);
+    return;
+  }
+  if (lobby.update(dt)) startGame(lobby.joined);
+}
+
+/** Act on a keyboard start key: 'solo' starts 1 player now, 'pair' shows the 2-player keys. */
+function choose(choice) {
+  lobby.joined[0] = true;
+  lobby.joined[1] = choice === 'pair';
+  if (choice === 'solo') {
+    startGame([true, false]);
+    return;
+  }
+  pairTime = 0;
+  lobby.seconds = PAIR_SECONDS;
+  Kit.sound.play('join', { pitch: 2 });
 }
 
 // ------------------------------------------------------------- drawing
@@ -591,17 +636,6 @@ function controlsLine(y, who, color, label) {
   hintLine(Kit.WIDTH / 2, y, [...lead, ...moveParts(who, color), { word: 'MOVE', color }, ...fireParts(who, color), { word: 'FIRE', color }]);
 }
 
-/** On a keyboard, before two have joined: the keys each player has once there are two. */
-function duoKeysLine(y) {
-  if (!onKeyboard()) return;
-  const parts = [0, 1].flatMap((i) => {
-    const keys = CONTROLS.keysOf(i);
-    const color = PLAYER_COLORS[i];
-    return [{ word: `P${i + 1}`, color }, ...keys.move.map((key) => ({ key, color })), { key: keys.fire, color }];
-  });
-  hintLine(Kit.WIDTH / 2, y, [{ word: 'IF 2:', color: QUIET_TEXT }, ...parts]);
-}
-
 /** At a capture: say, in plain words, how to get the ship back. */
 function captureTip() {
   banner('GET THE SHIP BACK:', TEXT_LIGHT, { slot: 'tip', y: 130, seconds: TIP_SECONDS });
@@ -645,20 +679,24 @@ function drawReady() {
   const bob = Math.round(Math.sin(clock * 2.5) * 1.5);
   Kit.text(ctx, 'BUG BASH', Kit.WIDTH / 2, 8 + bob, { color: ACCENT, scale: 3, align: 'center', shadow: '#2a1060' });
   const blink = Math.floor(clock * 2.5) % 2 === 0;
+  if (pairTime !== null) {
+    drawPair(blink);
+    return;
+  }
   const joined = lobby.joined.map((isIn, i) => (isIn ? i : -1)).filter((i) => i >= 0);
   if (!joined.length) {
     const rows = [['boss', 'HALLUCINATION', '150', '#a36bff'], ['moth', 'RACE CONDITION', '80', '#ff4f6d'], ['bug', 'SYNTAX BUG', '50', '#46d16a']];
     rows.forEach(([kind, name, points, color], i) => {
       const y = 36 + i * 10;
       const frame = Math.floor(clock / FLAP_SECONDS) % 2;
-      drawTurned(bugArt[kind].frames[frame], 104, y, 0);
-      Kit.text(ctx, name, 118, y - 3, { color, shadow: '#000' });
-      Kit.text(ctx, points, 226, y - 3, { color: TEXT_LIGHT, align: 'right', shadow: '#000' });
+      drawTurned(bugArt[kind].frames[frame], 98, y, 0);
+      Kit.text(ctx, name, 112, y - 3, { color, shadow: '#000' });
+      Kit.text(ctx, `${points} PTS`, 238, y - 3, { color: TEXT_LIGHT, align: 'right', shadow: '#000' });
     });
     hintLine(Kit.WIDTH / 2, 80, [...fireParts('solo', TEXT_LIGHT, { lit: blink }), { word: '1 PLAYER' }], 2);
-    controlsLine(108, 'solo', '#c8cce0');
-    hintLine(Kit.WIDTH / 2, 134, [{ word: '2 PLAYERS:', color: PLAYER_COLORS[1] }, ...fireParts(0, PLAYER_COLORS[1], { name: CONTROLS.KEYS.solo.fire }), { word: 'THEN', color: PLAYER_COLORS[1] }, ...fireParts(1, PLAYER_COLORS[1])]);
-    duoKeysLine(152);
+    controlsLine(102, 'solo', '#c8cce0');
+    if (onKeyboard()) hintLine(Kit.WIDTH / 2, 130, [{ key: 'ENTER', color: PLAYER_COLORS[1] }, { word: '2 PLAYERS', color: PLAYER_COLORS[1] }]);
+    else hintLine(Kit.WIDTH / 2, 130, [{ word: '2 PLAYERS: BOTH PRESS', color: PLAYER_COLORS[1] }, ...fireParts('solo', TEXT_LIGHT)]);
     return;
   }
   Kit.text(ctx, `${joined.length} PLAYER GAME STARTS IN`, Kit.WIDTH / 2, 36, { color: TEXT_LIGHT, align: 'center', shadow: '#000' });
@@ -671,13 +709,23 @@ function drawReady() {
     hintLine(Kit.WIDTH / 2, 86, [...fireParts(i, PLAYER_COLORS[i], { name, lit: blink }), { word: 'START NOW' }], 2);
     controlsLine(113, 'solo', '#c8cce0');
     hintLine(Kit.WIDTH / 2, 137, [{ word: 'FRIEND: PRESS', color: PLAYER_COLORS[other] }, ...fireParts(other, PLAYER_COLORS[other]), { word: 'TO JOIN', color: PLAYER_COLORS[other] }]);
-    duoKeysLine(153);
   } else {
     const keys = onKeyboard() ? [...fireParts(0, PLAYER_COLORS[0], { lit: blink }), { word: '/' }, ...fireParts(1, PLAYER_COLORS[1], { lit: blink })] : fireParts('solo', TEXT_LIGHT, { lit: blink });
     hintLine(Kit.WIDTH / 2, 86, [...keys, { word: 'START' }], 2);
     controlsLine(112, 0, PLAYER_COLORS[0], 'P1');
     controlsLine(130, 1, PLAYER_COLORS[1], 'P2');
   }
+}
+
+/** Draw the 2-player key screen: each player's keys, the time to the start, how to start now or go back. */
+function drawPair(blink) {
+  Kit.text(ctx, '2 PLAYERS', Kit.WIDTH / 2, 38, { color: TEXT_LIGHT, scale: 2, align: 'center', shadow: '#000' });
+  controlsLine(68, 0, PLAYER_COLORS[0], 'P1');
+  controlsLine(88, 1, PLAYER_COLORS[1], 'P2');
+  Kit.text(ctx, `STARTS IN ${Math.max(1, Math.ceil(lobby.seconds))}`, Kit.WIDTH / 2, 106, { color: ACCENT, scale: 2, align: 'center', shadow: '#2a1060' });
+  hintLine(Kit.WIDTH / 2, 136, [{ key: CONTROLS.keysOf(0).fire, color: PLAYER_COLORS[0], lit: blink }, { word: 'OR' },
+    { key: CONTROLS.keysOf(1).fire, color: PLAYER_COLORS[1], lit: blink }, { word: 'START NOW' }]);
+  hintLine(Kit.WIDTH / 2, 154, [{ key: CONTROLS.BACK_NAME, color: QUIET_TEXT }, { word: 'BACK', color: QUIET_TEXT }]);
 }
 
 /** Draw the end screen: build failed, and each player's shots, hits and hit ratio. */
@@ -699,8 +747,12 @@ function drawOver() {
       Kit.text(ctx, `${label} ${value}`, x, row, { color: TEXT_LIGHT, align: 'center', shadow: '#000' });
     }
   });
-  if (!Kit.attract && modeTime > OVER_LOCK_SECONDS) {
-    // One key per player who played; that player is in at once on the ready screen.
+  if (!Kit.attract && modeTime > OVER_LOCK_SECONDS && onKeyboard()) {
+    // The ready screen's two start keys.
+    hintLine(FIELD.center, 124, [{ key: CONTROLS.KEYS.solo.fire, lit: Math.floor(clock * 2.5) % 2 === 0 }, { word: '1 PLAYER' }]);
+    hintLine(FIELD.center, 140, [{ key: 'ENTER', color: PLAYER_COLORS[1] }, { word: '2 PLAYERS', color: PLAYER_COLORS[1] }]);
+  } else if (!Kit.attract && modeTime > OVER_LOCK_SECONDS) {
+    // One map per player who played; that player is in at once on the ready screen.
     const keys = playing.length > 1
       ? (onKeyboard() ? [...fireParts(0, PLAYER_COLORS[0]), { word: '/' }, ...fireParts(1, PLAYER_COLORS[1])] : fireParts('solo', TEXT_LIGHT))
       : fireParts(playing[0].index, PLAYER_COLORS[playing[0].index], { name: fireKey[playing[0].index] || CONTROLS.KEYS.solo.fire });
@@ -758,6 +810,14 @@ addEventListener('keydown', (event) => {
   if (event.code === 'Backquote') showFrameTime = !showFrameTime;
   const key = ArcadeKeys.binding(event.code);
   if (key?.button === Kit.BUTTON.main && CONTROLS.fireKeyName(event.code)) fireKey[key.player - 1] = CONTROLS.fireKeyName(event.code);
+  if (Kit.attract || event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
+  keyChoice = CONTROLS.startChoice(event.code) || keyChoice;
+  // Back from the 2-player key screen, for a wrong pick. (Escape is the kiosk's: it closes the game.)
+  if (mode === 'ready' && pairTime !== null && CONTROLS.BACK_CODES.includes(event.code)) {
+    pairTime = null;
+    lobby.reset();
+    Kit.sound.play('select');
+  }
 });
 
 let updateCost = 0;   // ms of the steps since the last frame.
