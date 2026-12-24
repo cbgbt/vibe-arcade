@@ -345,12 +345,28 @@ test('pressure rises across each group, dips after the bonus stage, and each gro
   for (const players of [1, 2]) {
     for (let start = 4; start <= 60; start += 4) {
       const [a, b, c] = [start, start + 1, start + 2];
-      assert.ok(pressure(a, players) < pressure(b, players) && pressure(b, players) < pressure(c, players) || BB.stageLevel(c, players) > 4.5,
+      assert.ok(pressure(a, players) < pressure(b, players) && pressure(b, players) < pressure(c, players) || BB.stageLevel(c, players) >= 3.8 && pressure(a, players) <= pressure(c, players),
         `stages ${a}-${c} rise (${players}p)`);
-      assert.ok(BB.stageLevel(a, players) < BB.stageLevel(a - 2, players), `stage ${a} starts below the peak before the bonus stage ${a - 1}`);
+      if (a === 4) assert.ok(pressure(4, players) > pressure(2, players) + 0.3, 'stage 4 is clearly harder than stage 2');
+      else assert.ok(BB.stageLevel(a, players) < BB.stageLevel(a - 2, players), `stage ${a} starts below the peak before the bonus stage ${a - 1}`);
       assert.ok(BB.stageLevel(a, players) > BB.stageLevel(start === 4 ? 1 : a - 4, players), `stage ${a} starts harder than the last group`);
     }
   }
+});
+
+test('stages 1 to 6 each bring a change a player can name, and clearly faster dives', () => {
+  const d = Object.fromEntries([1, 2, 4, 5, 6, 8].map((s) => [s, BB.difficulty(s)]));
+  assert.ok(d[1].entryFire === 0 && d[2].entryFire > 0, 'stage 2: fire during the fly-in');
+  assert.ok(d[2].maxDivers === 2 && d[4].maxDivers === 3, 'stage 4: a third diver');
+  assert.ok(d[4].breakOff === 0 && d[5].breakOff > 0, 'stage 5: divers that break off the fly-in');
+  assert.ok(d[5].shots === 1 && d[6].shots === 2 && d[6].maxDivers === 4, 'stage 6: two shots a dive and a fourth diver');
+  const order = [1, 2, 4, 5, 6];
+  order.slice(1).forEach((s, i) => {
+    const p = order[i];
+    assert.ok(d[s].diveEvery <= d[p].diveEvery - 0.1, `stage ${s} dives at least 0.1 s more often than ${p}`);
+    assert.ok(d[s].speed >= d[p].speed + 0.04, `stage ${s} flies faster than ${p}`);
+  });
+  assert.ok(pressure(8) > pressure(4) + 0.5 && pressure(8) < pressure(6), 'stage 8: harder than 4, a breather after 6');
 });
 
 test('two players get a harder curve than one, from stage 2 on', () => {

@@ -34,3 +34,26 @@ for (const skill of ['good', 'weak']) for (const players of [[true, false], [tru
     if (skill === 'good') assert.ok(reached.some((s) => s >= 4), `the bot reaches stage 4 at least once: ${reached.join(', ')}`);
   });
 }
+
+// The curve as the bots feel it: with one player, ships lost per stage rise from
+// stage 1 to 4 to 6 for both bots (30 fixed seeds; margins below the measured steps).
+test('ships lost rise from stage 1 to stage 4 to stage 6, for a good and a weak bot', () => {
+  const lost = (stage, skill) => {
+    let n = 0;
+    for (let seed = 1; seed <= 30; seed++) {
+      const game = BB.createGame({ players: [true, false], rng: BB.seeded(seed * 101 + stage), stage });
+      game.ships[0].reserve = 99;
+      const rng = BB.seeded(seed * 977);
+      while (game.stage === stage && game.time < 120) {
+        for (const e of BB.step(game, [BB.bot(game, 0, rng, BB.BOT_SKILL[skill])])) if (e.type === 'shipLost' || e.type === 'halfLost') n += 1;
+      }
+    }
+    return n / 30;
+  };
+  // The weak bot must feel each step. The good bot loses few ships before stage 5
+  // (about 0.2 to 0.35 a stage, within noise of each other), so only 1 -> 6 is held for it.
+  const weak = [1, 4, 6].map((s) => lost(s, 'weak'));
+  assert.ok(weak[1] > weak[0] + 0.4 && weak[2] > weak[1] + 0.4, `weak: ${weak.map((v) => v.toFixed(2)).join(', ')}`);
+  const good = [1, 6].map((s) => lost(s, 'good'));
+  assert.ok(good[1] > good[0] + 0.4, `good: ${good.map((v) => v.toFixed(2)).join(', ')}`);
+});

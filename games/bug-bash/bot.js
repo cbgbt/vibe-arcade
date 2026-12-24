@@ -10,6 +10,12 @@
   // px of error in where it thinks an enemy is.
   const SKILL = { good: { react: 0, aim: 0 }, weak: { react: 8, aim: 5 } };
 
+  /** How far ahead of `enemy` to aim: only a diver moves on its own (vx and vy are left over in other states). */
+  function leadOf(enemy, shipY) {
+    if (enemy.state !== 'dive' && enemy.state !== 'escort') return 0;
+    return ((shipY - enemy.y) / (BB.SHOT.speed + Math.max(0, enemy.vy || 0))) * (enemy.vx || 0);
+  }
+
   /** Return { x, fire } for player `index` in this step. `rng` gives the bot's own chance; `skill` is one of SKILL (good by default). */
   function bot(game, index, rng, skill = SKILL.good) {
     const ship = game.ships[index];
@@ -53,7 +59,7 @@
       // Go under an enemy that is high up (a diver low down is a danger, not a target), and lead it.
       for (const enemy of game.enemies) {
         if (enemy.y > 115) continue;
-        const lead = ((BB.SHIP.y - enemy.y) / (BB.SHOT.speed + Math.max(0, enemy.vy || 0))) * (enemy.vx || 0);
+        const lead = leadOf(enemy, BB.SHIP.y);
         const score = Math.abs(enemy.x + lead - ship.x);
         if (!target || score < target.score) target = { score, x: enemy.x + lead };
       }
@@ -64,7 +70,7 @@
     // Fire when an enemy is above, but not when the captive is in the line of fire.
     // Lead a moving enemy: aim where it will be when the shot gets there.
     const above = game.enemies.some((enemy) => {
-      const lead = ((SHIP.y - enemy.y) / (BB.SHOT.speed + Math.max(0, enemy.vy || 0))) * (enemy.vx || 0) + memo.aim;
+      const lead = leadOf(enemy, SHIP.y) + memo.aim;
       return Math.abs(enemy.x + lead - ship.x) < 6 + (ship.dual ? 7 : 0) && enemy.y < SHIP.y - 10;
     });
     const captive = game.captive;
