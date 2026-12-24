@@ -181,16 +181,16 @@
   // getting harder, slowly, until each pressure reaches its fair limit
   // (about stage 30). Two players add LEVEL.twoPlayers from stage 2, since
   // two ships shoot twice as much of a wave down while it flies in.
-  const LEVEL = { perStage: 0.5, perGroup: 0.8, knee: 2.4, late: 0.5, twoPlayers: 0.25 };
+  const LEVEL = { perStage: 0.55, perGroup: 1.0, knee: 2.4, late: 0.5, twoPlayers: 0.25 };
 
   // Each pressure, by level: [level it starts at, value there, rise per level, fair limit].
-  // A pressure is off (0) below its start level. Levels: stage 1 = 0, 2 = 0.5,
-  // 4 = 0.8, 5 = 1.3, 6 = 1.8, 8 = 1.6, 10 = 2.6 (all for one player). Tune here.
+  // A pressure is off (0) below its start level. Levels: stage 1 = 0, 2 = 0.55,
+  // 4 = 1.0, 5 = 1.55, 6 = 2.1, 8 = 2.0, 10 = 2.75 (all for one player). Tune here.
   const CURVE = {
-    speed:     [0, 0.85, 0.18, 1.45],   // x110 px/s for flight and dives.
+    speed:     [0, 0.85, 0.22, 1.45],   // x110 px/s for flight and dives.
     diveEvery: [0, 2.0, -0.55, 0.55],   // s between two dives once the formation is full.
     maxDivers: [0, 2, 1.3, 5],          // Dives at once (escorts not counted): 2, a 3rd at stage 4, a 4th at 6.
-    shots:     [0, 1, 0.6, 3],          // Shots that one diver can fire: 2 from stage 6.
+    shots:     [0, 1, 0.62, 3],         // Shots that one diver can fire: 2 from stage 6.
     shotSpeed: [0, 100, 12, 150],       // px/s of an enemy shot.
     entryFire: [0.5, 0.2, 0.1, 0.5],    // Chance that an enemy fires once while it flies in: stage 2 on.
     breakOff:  [1.2, 0.12, 0.08, 0.35], // Chance that an enemy dives at the end of its fly-in instead of going to its slot: stage 5 on.
