@@ -156,9 +156,9 @@ test('the first sprints bring their threats in over stages 2, 4 and 5; the beam 
 
 test('two ships at the same place are drawn apart, each with its own mark; the blink ends dim, then full', () => {
   const game = readFileSync(join(DIR, 'game.js'), 'utf8');
-  const spread = Number(game.match(/const SPREAD = (\d+);/)[1]);
-  assert.ok(spread >= 8 && spread <= 10, 'apart enough to see both, close enough to stay true to the hit boxes');
-  assert.match(game, /const left = x < ox \|\| \(x === ox && ship\.index < other\.index\);/);
+  assert.ok(BB.SPREAD >= 8 && BB.SPREAD <= 10, 'apart enough to see both, close enough to stay true to the hit boxes');
+  // The drawing reads the place the rules show (and hit) the ship at (overlap.test.mjs tests that place).
+  assert.match(game, /const x = RULES\.shownX\(ship\);/);
   assert.match(game, /drawMark\(a, Math\.round\(close \? mid - MARK_GAP \/ 2 : ax\)\);/);
   // The blink is counted from the end of the grace: the last part is dim.
   const graceDim = (safe) => safe > 0 && Math.ceil(safe * 2 * 2) % 2 === 1;

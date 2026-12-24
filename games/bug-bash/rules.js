@@ -256,7 +256,7 @@
   /** Make a ship for player `index`. `count` is how many players play (for the start place). */
   function makeShip(index, count) {
     return {
-      index, playing: true, x: startX(index, count), state: 'alive', reserve: START_RESERVE,
+      index, playing: true, x: startX(index, count), dx: 0, state: 'alive', reserve: START_RESERVE,
       dual: false, partner: -1, respawn: 0, score: 0, nextExtra: EXTRA_LIVES.first,
       shotsFired: 0, hits: 0, buffer: 0, challengeHits: 0,
     };
@@ -401,6 +401,46 @@
   /** The ships that play now and can be hit. */
   function liveShips(game) {
     return game.ships.filter((ship) => ship.state === 'alive');
+  }
+
+  // Two single ships closer than SPREAD px are shown SPREAD px apart, so that neither hides the other.
+  // Each ship's offset `dx` from its true place moves at most SPREAD_EASE px a step, so that the two never
+  // jump when they meet, cross or part. The hits, the beam and the ship's own shots use the shown place:
+  // what a player sees hit is what is hit.
+  const SPREAD = 8;
+  const SPREAD_EASE = 0.6;
+
+  /** The lowest and highest x of a ship's middle in the field. */
+  function shipBounds(ship) {
+    const half = ship.dual ? SHIP.width : SHIP.width / 2;
+    return [FIELD.left + half, FIELD.right - half];
+  }
+
+  /** Where a ship is shown (and hit): its true place moved by its spread offset, inside the field. */
+  function shownX(ship) {
+    const [lo, hi] = shipBounds(ship);
+    return clamp(ship.x + (ship.dx || 0), lo, hi);
+  }
+
+  /** Move each live ship's spread offset one step toward where it should be. */
+  function spreadShips(game) {
+    const live = liveShips(game);
+    const target = new Map(game.ships.map((ship) => [ship, 0]));
+    if (live.length === 2 && !live.some((ship) => ship.dual) && Math.abs(live[0].x - live[1].x) < SPREAD) {
+      const [a, b] = live;
+      // The left one: by the true places; at the same place, the one shown left now (Player 1 at first).
+      const d = a.x - b.x;
+      const aLeft = d < 0 || (d === 0 && (a.dx - b.dx < 0 || (a.dx === b.dx && a.index < b.index)));
+      const [l, r] = aLeft ? [a, b] : [b, a];
+      const [lo, hi] = shipBounds(l);
+      const mid = clamp((a.x + b.x) / 2, lo + SPREAD / 2, hi - SPREAD / 2);
+      target.set(l, mid - SPREAD / 2 - l.x);
+      target.set(r, mid + SPREAD / 2 - r.x);
+    }
+    for (const ship of game.ships) {
+      if (ship.state !== 'alive') { ship.dx = 0; continue; }
+      ship.dx = (ship.dx || 0) + clamp(target.get(ship) - (ship.dx || 0), -SPREAD_EASE, SPREAD_EASE);
+    }
   }
 
   /** The ship nearest to x, or null. */
@@ -564,14 +604,15 @@
     const full = beam.t > BEAM.grow && beam.t < BEAM.grow + BEAM.hold;
     if (full && !game.captive) {
       // The single ship nearest the beam's middle (two may overlap), not in its spawn grace.
-      const ship = liveShips(game).filter((s) => !s.dual && !(s.safe > 0) && Math.abs(s.x - enemy.x) < BEAM.halfWidth)
-        .sort((a, b) => Math.abs(a.x - enemy.x) - Math.abs(b.x - enemy.x))[0];
+      const ship = liveShips(game).filter((s) => !s.dual && !(s.safe > 0) && Math.abs(shownX(s) - enemy.x) < BEAM.halfWidth)
+        .sort((a, b) => Math.abs(shownX(a) - enemy.x) - Math.abs(shownX(b) - enemy.x))[0];
       if (ship) {
         beam.caught = ship.index;
-        game.captive = { owner: ship.index, x: ship.x, y: SHIP.y, state: 'pulled', spin: 0, captor: enemy.id };
+        const x = shownX(ship);
+        game.captive = { owner: ship.index, x, y: SHIP.y, state: 'pulled', spin: 0, captor: enemy.id };
         loseShip(game, ship, 'captured');
         // `out`: that was the player's last ship (its playerOut came first, in this step).
-        emit(game, { type: 'captured', player: ship.index, x: ship.x, out: ship.state === 'out' });
+        emit(game, { type: 'captured', player: ship.index, x, out: ship.state === 'out' });
         return;
       }
     }
@@ -672,7 +713,9 @@
 
   /** A ship is lost (hit, or caught by a beam): the next ship comes after a wait, or the player is out. */
   function loseShip(game, ship, why, by, cause) {
+    const x = shownX(ship);
     ship.dual = false;
+    ship.dx = 0;
     ship.partner = -1;
     ship.respawn = 0;
     if (ship.reserve > 0) {
@@ -682,7 +725,7 @@
       ship.state = 'out';
       emit(game, { type: 'playerOut', player: ship.index });
     }
-    emit(game, why === 'hit' ? { type: 'shipLost', player: ship.index, x: ship.x, why, by, cause } : { type: 'shipLost', player: ship.index, x: ship.x, why });
+    emit(game, why === 'hit' ? { type: 'shipLost', player: ship.index, x, why, by, cause } : { type: 'shipLost', player: ship.index, x, why });
   }
 
   /** Read one player's input for this step: move, and fire (with a short buffer for an early press). */
@@ -698,6 +741,7 @@
         ship.state = 'alive';
         ship.safe = FAIR.spawnGrace;
         ship.x = startX(ship.index, game.ships.filter((s) => s.playing).length);
+        ship.dx = 0;
         emit(game, { type: 'respawn', player: ship.index });
       }
       return;
@@ -714,40 +758,47 @@
     const volleys = game.shots.filter((shot) => shot.owner === ship.index).length / (ship.dual ? 2 : 1);
     if (volleys >= SHOT.perShip) return;
     ship.buffer = 0;
-    const xs = ship.dual ? [ship.x - SHIP.width / 2, ship.x + SHIP.width / 2] : [ship.x];
+    const sx = shownX(ship);
+    const xs = ship.dual ? [sx - SHIP.width / 2, sx + SHIP.width / 2] : [sx];
     xs.forEach((x) => game.shots.push({ x, y: SHIP.y - SHIP.height / 2, owner: ship.index }));
     ship.shotsFired += xs.length;
     emit(game, { type: 'shot', player: ship.index, dual: ship.dual });
   }
 
-  /** The box of a ship, or of each half of a dual fighter: [left, right] in x. */
+  /** The box of a ship, or of each half of a dual fighter, at its shown place: [left, right] in x. */
   function shipHalves(ship) {
-    if (!ship.dual) return [[ship.x - SHIP.hitW / 2, ship.x + SHIP.hitW / 2]];
-    return [[ship.x - SHIP.width / 2 - SHIP.hitW / 2, ship.x - SHIP.width / 2 + SHIP.hitW / 2],
-      [ship.x + SHIP.width / 2 - SHIP.hitW / 2, ship.x + SHIP.width / 2 + SHIP.hitW / 2]];
+    const x = shownX(ship);
+    if (!ship.dual) return [[x - SHIP.hitW / 2, x + SHIP.hitW / 2]];
+    return [[x - SHIP.width / 2 - SHIP.hitW / 2, x - SHIP.width / 2 + SHIP.hitW / 2],
+      [x + SHIP.width / 2 - SHIP.hitW / 2, x + SHIP.width / 2 + SHIP.hitW / 2]];
   }
 
   /** A ship (or one half of a dual fighter) is hit at x, by an enemy of kind `by`, with `cause` 'shot' or 'crash'. */
   function hitShip(game, ship, x, by, cause) {
     if (ship.dual) {
       // The half that is hit is lost; the other half flies on alone.
-      const leftHit = x < ship.x;
+      const leftHit = x < shownX(ship);
       ship.x += leftHit ? SHIP.width / 2 : -SHIP.width / 2;
       ship.dual = false;
-      emit(game, { type: 'halfLost', player: ship.index, x: ship.x + (leftHit ? -SHIP.width : SHIP.width), partner: ship.partner, by, cause });
+      emit(game, { type: 'halfLost', player: ship.index, x: shownX(ship) + (leftHit ? -SHIP.width : SHIP.width), partner: ship.partner, by, cause });
       ship.partner = -1;
       return;
     }
     loseShip(game, ship, 'hit', by, cause);
   }
 
-  /** Return the ship whose box takes in (x, y) with a margin, and the x of the hit. */
+  /** Return the ship whose box takes in (x, y) with a margin; of two that overlap, the one whose box middle is nearer x. */
   function shipAt(game, x, y, marginX, marginY) {
+    if (Math.abs(y - SHIP.y) > SHIP.hitH / 2 + marginY) return null;
+    let best = null;
+    let bestDistance = Infinity;
     for (const ship of liveShips(game)) {
-      if (Math.abs(y - SHIP.y) > SHIP.hitH / 2 + marginY) continue;
-      for (const [l, r] of shipHalves(ship)) if (x >= l - marginX && x <= r + marginX) return ship;
+      for (const [l, r] of shipHalves(ship)) {
+        const distance = Math.abs(x - (l + r) / 2);
+        if (x >= l - marginX && x <= r + marginX && distance < bestDistance) { best = ship; bestDistance = distance; }
+      }
     }
-    return null;
+    return best;
   }
 
   // ------------------------------------------------------------- hits
@@ -924,6 +975,7 @@
     game.formationTime += DT;
     if (game.phase === 'over') return game.events;
     game.ships.forEach((ship, i) => stepShip(game, ship, inputs[i] || {}));
+    spreadShips(game);
     if (game.phase === 'intro') {
       if (game.phaseTime >= PHASE_SECONDS.intro) { game.phase = 'play'; game.phaseTime = 0; }
     } else if (game.phase === 'play') {
@@ -976,6 +1028,6 @@
 
   Object.assign(BB, {
     DT, FIELD, SHIP, SHOT, LEVEL, CURVE, FAIR, STAGE_ONE, STAGE_TWO, STAGE_FOUR, TWO_PLAYERS_RAMP, stageLevel, difficulty, ENTRY_VARIANTS, KINDS, FORMATION, BEAM, CAPTIVE_OFFSET, EXTRA_LIVES, CHALLENGE, BOSS_ESCORT_SCORES, PHASE_SECONDS,
-    seeded, isChallenge, createGame, step, stats, beamReach, slotPos, startDive, DIVING,
+    SPREAD, SPREAD_EASE, shownX, seeded, isChallenge, createGame, step, stats, beamReach, slotPos, startDive, DIVING,
   });
 })();

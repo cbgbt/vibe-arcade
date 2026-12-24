@@ -188,7 +188,7 @@ const UNHOOK = [
   ["vy: ENEMY_SHOT.speed, kind: enemy.kind });", 'vy: ENEMY_SHOT.speed });'],
   ["emit(game, { type: 'enemyShot', by: enemy.kind, cause: 'shot' });", "emit(game, { type: 'enemyShot' });"],
   ['function loseShip(game, ship, why, by, cause) {', 'function loseShip(game, ship, why) {'],
-  ["emit(game, why === 'hit' ? { type: 'shipLost', player: ship.index, x: ship.x, why, by, cause } : { type: 'shipLost', player: ship.index, x: ship.x, why });", "emit(game, { type: 'shipLost', player: ship.index, x: ship.x, why });"],
+  ["emit(game, why === 'hit' ? { type: 'shipLost', player: ship.index, x, why, by, cause } : { type: 'shipLost', player: ship.index, x, why });", "emit(game, { type: 'shipLost', player: ship.index, x, why });"],
   ['function hitShip(game, ship, x, by, cause) {', 'function hitShip(game, ship, x) {'],
   ['partner: ship.partner, by, cause });', 'partner: ship.partner });'],
   ["loseShip(game, ship, 'hit', by, cause);", "loseShip(game, ship, 'hit');"],

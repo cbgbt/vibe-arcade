@@ -294,7 +294,7 @@ function onEvents(events) {
       stop.start(Kit.feel.FEEL.hitstop.medium);
       fx.shake(FX.LIMITS.shake.captured);
       Kit.sound.play('captured');
-      look.captured(event.player, game.ships[event.player].x, SHIP.y);
+      look.captured(event.player, event.x, SHIP.y);
       // A player whose last ship was taken is out: the panel says BUILD FAILED, and no tip, as no ship is left to shoot.
       if (!event.out) panelNote(event.player, 'CONTEXT HIJACKED', ALARM, { slot: 'p' + event.player, priority: NOTE.capture });
       sayCause(event.player, 'boss', event.x, 'BY');   // Only a hallucination's beam takes a ship.
@@ -315,7 +315,7 @@ function onEvents(events) {
       stop.start(Kit.feel.FEEL.hitstop.medium);
       fx.shake(FX.LIMITS.shake.half);
       Kit.sound.play('lost' + attacker(event));
-      look.hit(attacker(event), event.player, event.x, SHIP.y, { away: event.x < game.ships[event.player].x ? -1 : 1, ship: event.partner });
+      look.hit(attacker(event), event.player, event.x, SHIP.y, { away: event.x < RULES.shownX(game.ships[event.player]) ? -1 : 1, ship: event.partner });
       sayCause(event.player, attacker(event), event.x);
       // The news of the dock is out of date now: the panel says only that the extra ship is gone, and that
       // the player flies on.
@@ -334,7 +334,7 @@ function onEvents(events) {
       panelNote(event.player >= 0 ? event.player : event.owner, 'CONTEXT LOST', QUIET_TEXT, { slot: 'free', priority: NOTE.minor });
     } else if (type === 'extraLife') {
       Kit.sound.play('extra');
-      fx.pop('+1 SHIP', game.ships[event.player].x, SHIP.y - 20, PLAYER_COLORS[event.player]);
+      fx.pop('+1 SHIP', RULES.shownX(game.ships[event.player]), SHIP.y - 20, PLAYER_COLORS[event.player]);
     } else if (type === 'respawn') {
       look.respawn(event.player);
       labels = labels.filter((item) => item.player !== event.player);   // Gone before the next ship is in.
@@ -362,7 +362,7 @@ function inputsOf() {
 
 /** Mark every moving thing before the step, for smooth drawing. */
 function markAll() {
-  game.ships.forEach((ship) => Kit.feel.mark(ship));
+  game.ships.forEach((ship) => { Kit.feel.mark(ship); ship.lastShown = RULES.shownX(ship); });
   game.enemies.forEach((enemy) => Kit.feel.mark(enemy));
   game.shots.forEach((shot) => Kit.feel.mark(shot));
   game.enemyShots.forEach((shot) => Kit.feel.mark(shot));
@@ -372,7 +372,10 @@ function markAll() {
 /** After the step: a thing that jumped (an enemy back in at the top, a new ship) draws at its new place. */
 function unmarkJumps() {
   for (const body of [...game.ships, ...game.enemies]) {
-    if (body.markStep !== undefined && Math.hypot(body.x - body.lastX, body.y - body.lastY) > 30) Kit.feel.mark(body);
+    if (body.markStep !== undefined && Math.hypot(body.x - body.lastX, body.y - body.lastY) > 30) {
+      Kit.feel.mark(body);
+      if (body.lastShown !== undefined) body.lastShown = RULES.shownX(body);
+    }
   }
 }
 
@@ -611,26 +614,17 @@ const OVERLAP_ALPHA = 0.6;
 /** True when the sprites of two ships (or double ships) overlap on the bottom row. */
 function overlapping(a, b, alpha) {
   const half = (ship) => (ship.dual ? SHIP.width : SHIP.width / 2);
-  return Math.abs(Kit.feel.drawX(a, alpha) - Kit.feel.drawX(b, alpha)) < half(a) + half(b);
+  return Math.abs(shipDrawX(a, alpha) - shipDrawX(b, alpha)) < half(a) + half(b);
 }
 
 /**
- * Where a ship is drawn. Two single ships closer than SPREAD px are drawn SPREAD px apart, each moved by at
- * most SPREAD / 2 from its true place (Player 1 to the left when they are at the same place), so neither
- * hides the other. Their hit boxes stay where the rules have them.
+ * Where a ship is drawn: its shown place from the rules (two single ships close together are shown apart, and
+ * are hit where they are shown), between the last step and this one.
  */
 function shipDrawX(ship, alpha) {
-  const x = Kit.feel.drawX(ship, alpha);
-  const pair = game.ships.filter((other) => other.state === 'alive');
-  if (pair.length !== 2 || pair.some((other) => other.dual) || !pair.includes(ship)) return x;
-  const other = pair.find((o) => o !== ship);
-  const ox = Kit.feel.drawX(other, alpha);
-  const gap = Math.abs(x - ox);
-  if (gap >= SPREAD) return x;
-  const left = x < ox || (x === ox && ship.index < other.index);
-  return x + (left ? -1 : 1) * (SPREAD - gap) / 2;
+  const x = RULES.shownX(ship);
+  return Kit.feel.drawX({ x, lastX: ship.lastShown ?? x, markStep: ship.markStep }, alpha);
 }
-const SPREAD = 8;
 
 function drawShip(ship, alpha) {
   const x = shipDrawX(ship, alpha);
@@ -677,7 +671,7 @@ function shipBoxes(alpha) {
   for (const ship of game.ships) {
     if (ship.state !== 'alive') continue;
     const w = ship.dual ? SHIP.width * 2 : SHIP.width;
-    boxes.push([Math.round(Kit.feel.drawX(ship, alpha) - w / 2), SHIP.y - 9, w, 17]);
+    boxes.push([Math.round(shipDrawX(ship, alpha) - w / 2), SHIP.y - 9, w, 17]);
   }
   return boxes;
 }
@@ -839,7 +833,7 @@ function drawFirstHints(alpha) {
     if (!ship.playing || ship.state !== 'alive' || !done || (done.moved && done.fired)) return;
     const who = solo ? 'solo' : i;
     const color = PLAYER_COLORS[i];
-    const x = Math.round(Kit.feel.drawX(ship, alpha));
+    const x = Math.round(shipDrawX(ship, alpha));
     const half = ship.dual ? SHIP.width : SHIP.width / 2;
     if (!onKeyboard()) {
       Kit.control(ctx, Kit.feel.clamp(x, FIELD.left + 14, FIELD.right - 14), SHIP.y - 28,
