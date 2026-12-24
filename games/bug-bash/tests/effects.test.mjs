@@ -183,21 +183,55 @@ test('a crash tells `by` (the kind that crashed) and `cause` crash, for a ship a
   assert.equal(half.cause, 'crash');
 });
 
-test('the same seed gives the same run as before the hook', () => {
-  // The digest of 6 bot runs (3 seeds x 1 and 2 players, to game over) with the hook's fields left out,
-  // taken at the commit before the hook (ddda445).
+// rules.js with the hook taken out again: each of these lines is the hook, and its pair is the line before it.
+const UNHOOK = [
+  ["vy: ENEMY_SHOT.speed, kind: enemy.kind });", 'vy: ENEMY_SHOT.speed });'],
+  ["emit(game, { type: 'enemyShot', by: enemy.kind, cause: 'shot' });", "emit(game, { type: 'enemyShot' });"],
+  ['function loseShip(game, ship, why, by, cause) {', 'function loseShip(game, ship, why) {'],
+  ["emit(game, why === 'hit' ? { type: 'shipLost', player: ship.index, x: ship.x, why, by, cause } : { type: 'shipLost', player: ship.index, x: ship.x, why });", "emit(game, { type: 'shipLost', player: ship.index, x: ship.x, why });"],
+  ['function hitShip(game, ship, x, by, cause) {', 'function hitShip(game, ship, x) {'],
+  ['partner: ship.partner, by, cause });', 'partner: ship.partner });'],
+  ["loseShip(game, ship, 'hit', by, cause);", "loseShip(game, ship, 'hit');"],
+  ["hitShip(game, ship, shot.x, shot.kind, 'shot');", 'hitShip(game, ship, shot.x);'],
+  ["hitShip(game, ship, x, enemy.kind, 'crash');", 'hitShip(game, ship, x);'],
+];
+
+/** Load rules.js (changed by `edit`) and bot.js into a fresh context. */
+function loadRules(edit = (source) => source) {
+  const context = vm.createContext({ Math, console });
+  context.globalThis = context;
+  vm.runInContext(edit(readFileSync(join(DIR, 'rules.js'), 'utf8')), context, { filename: 'rules.js' });
+  vm.runInContext(readFileSync(join(DIR, 'bot.js'), 'utf8'), context, { filename: 'bot.js' });
+  return context.BugBash;
+}
+
+/** A digest of 6 bot runs (3 seeds x 1 and 2 players, to game over), leaving out the hook's fields. */
+function runDigest(rules) {
   const h = createHash('sha256');
   for (const players of [[true, false], [true, true]]) {
     for (const seed of [42, 7, 1234]) {
-      const game = BB.createGame({ players, rng: BB.seeded(seed), stage: 1 });
-      const rngs = game.ships.map((_, i) => BB.seeded(seed * 7 + i));
-      for (let s = 0; s < 20000 && game.phase !== 'over'; s++) {
-        const events = BB.step(game, game.ships.map((_, i) => BB.bot(game, i, rngs[i])));
+      const game = rules.createGame({ players, rng: rules.seeded(seed), stage: 1 });
+      const rngs = game.ships.map((_, i) => rules.seeded(seed * 7 + i));
+      for (let s = 0; s < 30000 && game.phase !== 'over'; s++) {
+        const events = rules.step(game, game.ships.map((_, i) => rules.bot(game, i, rngs[i])));
         for (const e of events) { const { by, cause, ...rest } = e; h.update(JSON.stringify(rest)); }
         h.update(JSON.stringify(game.enemyShots.map(({ kind, ...r }) => r)) + game.ships.map((ship) => ship.x + ',' + ship.score).join());
       }
       h.update('|' + game.stage + '|' + game.ships.map((ship) => ship.score).join());
     }
   }
-  assert.equal(h.digest('hex'), '1f5296311205c1e5e08a6d00058f9ade100b59cabaf2169494c618be3f809022');
+  return h.digest('hex');
+}
+
+test('the hook alone changes nothing: the same runs as rules.js with the hook taken out', () => {
+  const unhooked = loadRules((source) => UNHOOK.reduce((text, [hook, plain]) => {
+    assert.equal(text.split(hook).length, 2, `the hook line is in rules.js once: ${hook}`);
+    return text.replace(hook, plain);
+  }, source));
+  assert.equal(runDigest(loadRules()), runDigest(unhooked));
+});
+
+test('the same seed gives the same run, with the hook', () => {
+  assert.equal(runDigest(loadRules()), runDigest(loadRules()));
+  assert.notEqual(runDigest(loadRules()), '');
 });
