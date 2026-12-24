@@ -187,11 +187,11 @@
   // A pressure is off (0) below its start level. Levels: stage 1 = 0, 2 = 0.55,
   // 4 = 1.0, 5 = 1.55, 6 = 2.1, 8 = 2.0, 10 = 2.75 (all for one player). Tune here.
   const CURVE = {
-    speed:     [0, 0.85, 0.22, 1.45],   // x110 px/s for flight and dives.
-    diveEvery: [0, 2.0, -0.55, 0.55],   // s between two dives once the formation is full.
+    speed:     [0, 0.85, 0.18, 1.45],   // x110 px/s for flight and dives.
+    diveEvery: [0, 2.0, -0.40, 0.55],   // s between two dives once the formation is full.
     maxDivers: [0, 2, 1.3, 5],          // Dives at once (escorts not counted): 2, a 3rd at stage 4, a 4th at 5.
-    shots:     [0, 1, 0.62, 3],         // Shots that one diver can fire: 2 from stage 6.
-    shotSpeed: [0, 100, 12, 150],       // px/s of an enemy shot.
+    shots:     [0, 1, 0.33, 3],         // Shots that one diver can fire; the fraction is the chance of one more.
+    shotSpeed: [0, 100, 6, 150],       // px/s of an enemy shot.
     entryFire: [0.5, 0.2, 0.1, 0.5],    // Chance that an enemy fires once while it flies in: stage 2 on.
     breakOff:  [1.2, 0.12, 0.08, 0.35], // Chance that an enemy dives at the end of its fly-in instead of going to its slot: stage 5 on.
   };
@@ -200,7 +200,7 @@
   const FAIR = {
     lowestFireY: 115,   // No enemy fires from lower than this: a shot has 55 px (0.37 s at the fastest) to be dodged.
     maxShots: 6,        // Enemy shots on screen at once. 6 shots in a 200 px field always leave a gap a ship fits in.
-    spawnGrace: 1.2,    // s after a ship comes in in which no enemy fires at it.
+    spawnGrace: 1.2,    // s after a ship comes in in which no enemy fires at it, crashes into it or captures it.
   };
 
   /** The level of a stage, for `players` players (1 or 2). */
@@ -227,10 +227,14 @@
       diveEvery: at(CURVE.diveEvery),
       maxDivers: Math.floor(at(CURVE.maxDivers) + 1e-9),
       shots: Math.floor(at(CURVE.shots) + 1e-9),
+      // The fraction of CURVE.shots is the chance that a diver gets one more shot, so the 2nd (and 3rd) shot
+      // comes in over several stages, not all at once on one stage.
+      extraShot: at(CURVE.shots) - Math.floor(at(CURVE.shots) + 1e-9),
       shotSpeed: at(CURVE.shotSpeed),
       entryFire: at(CURVE.entryFire),
       breakOff: at(CURVE.breakOff),
-      beamChance: 0.5,
+      // No capture beam on stage 1: the beam is one of stage 2's new threats.
+      beamChance: stage === 1 ? 0 : 0.5,
     };
   }
 
@@ -405,7 +409,7 @@
     enemy.beamDive = beam;
     enemy.escortsShot = 0;
     enemy.escorts = [];
-    enemy.shotsLeft = game.challenge ? 0 : game.diff.shots;
+    enemy.shotsLeft = game.challenge ? 0 : game.diff.shots + (game.diff.extraShot > 0 && game.rng() < game.diff.extraShot ? 1 : 0);
     enemy.shotTimer = 0;
     enemy.vx = 0;
     const target = beam ? pick(game.rng, liveShips(game).filter((ship) => !ship.dual)) : nearestShip(game, enemy.x);
@@ -544,7 +548,7 @@
     }
     const full = beam.t > BEAM.grow && beam.t < BEAM.grow + BEAM.hold;
     if (full && !game.captive) {
-      const ship = liveShips(game).find((s) => !s.dual && Math.abs(s.x - enemy.x) < BEAM.halfWidth);
+      const ship = liveShips(game).find((s) => !s.dual && !(s.safe > 0) && Math.abs(s.x - enemy.x) < BEAM.halfWidth);   // Not in its spawn grace.
       if (ship) {
         beam.caught = ship.index;
         game.captive = { owner: ship.index, x: ship.x, y: SHIP.y, state: 'pulled', spin: 0, captor: enemy.id };
@@ -830,7 +834,8 @@
     for (const enemy of game.enemies) {
       const kind = KINDS[enemy.kind];
       const ship = shipAt(game, enemy.x, enemy.y, kind.w / 2 - 1, kind.h / 2 - 1);
-      if (ship && enemy.state !== 'form') {
+      // A ship in its spawn grace is not hit by a crash either: the diver flies through it.
+      if (ship && enemy.state !== 'form' && !(ship.safe > 0)) {
         const x = enemy.x;
         killEnemy(game, enemy, ship);
         hitShip(game, ship, x, enemy.kind, 'crash');

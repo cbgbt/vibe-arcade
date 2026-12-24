@@ -534,16 +534,27 @@ function drawCaptive(alpha) {
   drawTurned(captive.state === 'freed' ? art.normal : art.hijacked, x, y, angle);
 }
 
+// A ship in its spawn grace (no shot, crash or capture can take it) blinks gently: 2 times a second, between
+// full and half brightness, never gone. The blink stops when the grace ends.
+const GRACE_BLINK = { perSecond: 2, dim: 0.45 };
+const graceDim = (ship) => ship.safe > 0 && Math.floor(ship.safe * GRACE_BLINK.perSecond * 2) % 2 === 1;
+
 function drawShips(alpha) {
   for (const ship of game.ships) {
     if (ship.state !== 'alive') continue;
-    const x = Kit.feel.drawX(ship, alpha);
-    if (ship.dual) {
-      drawTurned(shipArt[ship.index].normal, x - SHIP.width / 2 * ship.partnerSide, SHIP.y, 0);
-      drawTurned(shipArt[ship.partner].normal, x + SHIP.width / 2 * ship.partnerSide, SHIP.y, 0);
-    } else {
-      drawTurned(shipArt[ship.index].normal, x, SHIP.y, 0);
-    }
+    ctx.globalAlpha = graceDim(ship) ? GRACE_BLINK.dim : 1;
+    drawShip(ship, alpha);
+    ctx.globalAlpha = 1;
+  }
+}
+
+function drawShip(ship, alpha) {
+  const x = Kit.feel.drawX(ship, alpha);
+  if (ship.dual) {
+    drawTurned(shipArt[ship.index].normal, x - SHIP.width / 2 * ship.partnerSide, SHIP.y, 0);
+    drawTurned(shipArt[ship.partner].normal, x + SHIP.width / 2 * ship.partnerSide, SHIP.y, 0);
+  } else {
+    drawTurned(shipArt[ship.index].normal, x, SHIP.y, 0);
   }
 }
 

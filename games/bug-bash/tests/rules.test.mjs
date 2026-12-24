@@ -359,7 +359,11 @@ test('stages 1 to 6 each bring a change a player can name, and clearly faster di
   assert.ok(d[1].entryFire === 0 && d[2].entryFire > 0, 'stage 2: fire during the fly-in');
   assert.ok(d[2].maxDivers === 2 && d[4].maxDivers === 3, 'stage 4: a third diver');
   assert.ok(d[4].breakOff === 0 && d[5].breakOff > 0, 'stage 5: divers that break off the fly-in');
-  assert.ok(d[5].shots === 1 && d[6].shots === 2 && d[6].maxDivers === 4, 'stage 6: two shots a dive and a fourth diver');
+  assert.ok(d[6].maxDivers === 4, 'stage 6: a fourth diver');
+  // The 2nd shot of a dive comes in over stages 2 to 6 (the fraction is a chance), not all at once on stage 6.
+  const shotsPerDive = (x) => x.shots + x.extraShot;
+  [2, 4, 5, 6].forEach((s, i) => assert.ok(shotsPerDive(d[s]) > shotsPerDive(d[[1, 2, 4, 5][i]]), `stage ${s}: more shots a dive`));
+  assert.ok(shotsPerDive(d[6]) - shotsPerDive(d[5]) < 0.5, 'no jump of a whole shot from stage 5 to 6');
   const order = [1, 2, 4, 5, 6];
   order.slice(1).forEach((s, i) => {
     const p = order[i];

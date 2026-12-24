@@ -28,6 +28,8 @@
     maxParticles: 64,         // On the screen at once. When full, the oldest decoration goes.
     particleSeconds: 0.6,     // A particle lives this long at most.
     shipGuard: 3,             // px around a living ship's sprite that no decoration covers.
+    tearColor: '#ff4f6d',
+    tearTilt: 0.7,            // radians: how far each half of a race condition's hit tips over by its end.     // The race condition's red, along the torn edge of its hit.
     ghostAlpha: 0.75,         // The race condition's hit: the two ghosts start this dim and fade out.
     trailCopies: 1,           // Images in a race condition's trail (a reviewer took 2 for extra enemies).
     trailGap: 3,              // Steps between the images of a trail.
@@ -248,15 +250,35 @@
       const left = Math.round(h.x - w / 2);
       const top = Math.round(h.y - hh / 2);
       if (h.look === 'split') {
-        // Two copies of the ship race apart, the second dimmer, and fade out. Not red: a reviewer took a red
-        // copy for one of the red divers.
-        const d = Math.round((4 + 18 * t) * h.scale);
-        const lift = Math.round(6 * t * h.scale);
-        const sides = h.away ? [h.away * Math.round(d * 0.4), h.away * d] : [-d, d];
-        ctx.globalAlpha = LIMITS.ghostAlpha * (1 - t);
-        ctx.drawImage(a.image, left + sides[0], top - lift);
-        ctx.globalAlpha = 0.5 * LIMITS.ghostAlpha * (1 - t);
-        ctx.drawImage(a.image, left + sides[1], top - Math.round(lift / 2));
+        // The one ship tears down the middle, and its halves race apart out of step, with a red torn edge.
+        // Two whole copies read as two living ships to fresh readers; two halves of one face do not.
+        const half = Math.floor(w / 2);
+        const tl = Math.min(1, t * 1.3);                       // The left half goes first...
+        const tr = Math.max(0, Math.min(1, t * 1.3 - 0.25));   // ...and the right half lags: out of step.
+        const drift = h.away * Math.round(5 * t * h.scale);    // A lost half of a dual fighter goes the other way.
+        // Each half tips outward and sinks as it goes, so neither stands up like a whole ship.
+        const parts = [
+          { sx: 0, sw: half, side: -1, p: tl, edge: half - 1 },
+          { sx: half, sw: w - half, side: 1, p: tr, edge: 0 },
+        ];
+        ctx.globalAlpha = LIMITS.ghostAlpha * (1 - t) ** 1.5;
+        for (const part of parts) {
+          const cx = left + part.sx + part.sw / 2 + part.side * Math.round((1 + 11 * part.p) * h.scale) + drift;
+          const cy = top + hh / 2 + Math.round(6 * part.p * h.scale);
+          ctx.save();
+          ctx.translate(Math.round(cx), Math.round(cy));
+          ctx.rotate(part.side * LIMITS.tearTilt * part.p);
+          const x0 = -Math.round(part.sw / 2);
+          const y0 = -Math.round(hh / 2);
+          ctx.drawImage(a.image, part.sx, 0, part.sw, hh, x0, y0, part.sw, hh);
+          // The torn edge: a jagged red line along the cut.
+          ctx.fillStyle = LIMITS.tearColor;
+          for (let y = 1; y < hh - 1; y++) {
+            const jag = (y * 7 + Math.floor(h.seed)) % 3 === 0 ? (part.edge ? -1 : 1) : 0;
+            ctx.fillRect(x0 + part.edge + jag, y0 + y, 1, 1);
+          }
+          ctx.restore();
+        }
         ctx.globalAlpha = 1;
       } else if (h.look === 'glitch') {
         // Horizontal slices that jump sideways, then drop out one by one until the ship is gone.
