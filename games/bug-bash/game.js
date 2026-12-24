@@ -11,6 +11,7 @@
 
 const ART = BugBash.ART;
 const FX = BugBash.EFFECTS;
+const WORLDS = BugBash.WORLDS;
 const RULES = BugBash;
 const CONTROLS = BugBash.controls;
 const { FIELD, SHIP } = RULES;
@@ -32,7 +33,8 @@ const ACCENT = '#a36bff';
 const ALARM = '#ff4f6d';
 const GOOD = '#4be3a0';
 
-const ctx = Kit.screen();
+const screenCtx = Kit.screen();
+let ctx = screenCtx;   // Swapped to the world layer while the distortable part of the field is drawn (worlds.js).
 const fx = Kit.effects();
 const stop = Kit.feel.hitstop();
 const lobby = Kit.lobby(2);
@@ -50,6 +52,10 @@ let clock = 0;
 let banners = [];
 let labels = [];        // The names of the enemies that hit a ship, by its wreck (notes.js placeLabel).       // { text, color, time, scale, y }
 const look = FX.createEffects();   // The attack effects (effects.js), in field coordinates.
+const world = WORLDS.createWorld();   // The world effects of a hit (worlds.js).
+world.reduced = Boolean(globalThis.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+const worldLayer = WORLDS.makeLayer(Kit.WIDTH, Kit.HEIGHT);
+const preview = params.get('show') === 'effects' && !Kit.attract;   // ?show=effects: the nine world effects in turn.
 let best = loadBest();
 let botRngs = [];
 let showFrameTime = params.has('frametime');
@@ -112,7 +118,18 @@ ART.SHIPS.forEach((ship, index) => {
 const bugArt = Object.fromEntries(Object.entries(ART.BUGS).map(([kind, bug]) => [kind, {
   frames: bug.frames.map((rows) => bake(rows, bug.palette)),
   hurt: bug.hurt ? bug.frames.map((rows) => bake(rows, bug.hurt)) : null,
+  ghost: bug.frames.map((rows) => bake(rows, silhouette(rows, '#c9a8ff'))),   // The hallucination's ghosts, pale purple.
 }]));
+const tinyGhosty = bake(ART.SHIPS[0].rows.filter((_, y) => y % 2 === 0).map((row) => [...row].filter((_, x) => x % 2 === 0).join('')), ART.SHIPS[0].palette);
+// The source view: each kind as a line of code, in the syntax bug's green.
+const codeArt = Object.fromEntries(['bug', 'moth', 'boss'].map((kind, k) => {
+  const marks = [[0, 2, 1], [5, 4, 2], [0, 3, 1]][k];   // { ; }, ( / ;, { < }
+  const rows = Array.from({ length: 5 }, (_, y) => marks.map((g) => FX.GLYPHS[g][y]).join('.'));
+  return [kind, bake(rows, { '#': WORLDS.COLORS.bug.main })];
+}));
+// The error sweep's falling stars: single characters, not the enemies' lines of code of the source view.
+const fallingCode = [2, 4, 3].map((g) => bake(FX.GLYPHS[g], { '#': WORLDS.COLORS.bug.light }));
+const WRONG = { bug: 'moth', moth: 'boss', boss: 'bug' };   // The wrong answers: each kind wears another's sprite.
 
 /** Draw a baked sprite centered at (x, y), turned to `degrees` (in 16 steps, as the old shooters did; 0 is up). */
 function drawTurned(image, x, y, degrees) {
@@ -160,6 +177,7 @@ function enterReady() {
   banners = [];
   labels = [];
   look.clear();
+  world.clear();
   Kit.music.play('lobby');
 }
 
@@ -176,6 +194,7 @@ function startGame(playing) {
   banners = [];
   labels = [];
   look.clear();
+  world.clear();
   fx.clear();
   onEvents(game.events);
 }
@@ -261,12 +280,16 @@ const SHIP_BURST = ['#cdbcf7', '#7a74a8'];
 const attacker = (event) => (event.by in FX.KIND_LOOK ? event.by : 'bug');
 const playerName = (index) => (game.ships.filter((ship) => ship.playing).length > 1 ? `P${index + 1} ` : '');
 
+/** The soft world effect: a ship is still alive (the lost one is no longer), or the attract demo. */
+const worldSoft = () => Kit.attract || game.ships.some((ship) => ship.state === 'alive');
+
 /** Play and show the events of one step, in the step they happen. */
 function onEvents(events) {
   for (const event of events) {
     const type = event.type;
     if (type === 'stage') {
       look.clear();
+      world.clear();
       labels = [];
       Kit.music.play(event.challenge ? 'hackathon' : 'sprint', { fade: 0.05 });
       if (event.challenge) {
@@ -283,6 +306,7 @@ function onEvents(events) {
     } else if (type === 'kill') {
       Kit.sound.play(event.kind === 'boss' ? 'killboss' : 'kill');
       burst(event.x, event.y, KILL_COLORS[event.kind], event.kind === 'boss' ? 16 : 10, event.kind === 'boss' ? 80 : 60);
+      look.kill(event.kind, event.x, event.y);
       if (event.points >= 400 || (game.challenge && event.points >= 160)) fx.pop(String(event.points), event.x, event.y - 6, TEXT_LIGHT);
     } else if (type === 'dive') {
       Kit.sound.play('dive');
@@ -295,6 +319,7 @@ function onEvents(events) {
       fx.shake(FX.LIMITS.shake.captured);
       Kit.sound.play('captured');
       look.captured(event.player, event.x, SHIP.y);
+      world.start('boss', { soft: worldSoft(), capture: true });
       // A player whose last ship was taken is out: the panel says BUILD FAILED, and no tip, as no ship is left to shoot.
       if (!event.out) panelNote(event.player, 'CONTEXT HIJACKED', ALARM, { slot: 'p' + event.player, priority: NOTE.capture });
       sayCause(event.player, 'boss', event.x, 'BY');   // Only a hallucination's beam takes a ship.
@@ -304,6 +329,7 @@ function onEvents(events) {
       fx.shake(FX.LIMITS.shake.hit);
       Kit.sound.play('lost' + attacker(event));
       look.hit(attacker(event), event.player, event.x, SHIP.y);
+      world.start(attacker(event), { soft: worldSoft() });
       burst(event.x, SHIP.y, [PLAYER_COLORS[event.player], ...SHIP_BURST], 8, 70, 0.5);
       sayCause(event.player, attacker(event), event.x);
       const ship = game.ships[event.player];
@@ -315,6 +341,7 @@ function onEvents(events) {
       stop.start(Kit.feel.FEEL.hitstop.medium);
       fx.shake(FX.LIMITS.shake.half);
       Kit.sound.play('lost' + attacker(event));
+      world.start(attacker(event), { soft: true });   // The other half flies on.
       look.hit(attacker(event), event.player, event.x, SHIP.y, { away: event.x < RULES.shownX(game.ships[event.player]) ? -1 : 1, ship: event.partner });
       sayCause(event.player, attacker(event), event.x);
       // The news of the dock is out of date now: the panel says only that the extra ship is gone, and that
@@ -430,6 +457,8 @@ function update(dt) {
     star.y += star.speed * dt;
     if (star.y > Kit.HEIGHT) { star.y -= Kit.HEIGHT; star.x = Kit.random(FIELD.left, FIELD.right); }
   }
+  if (preview) { updatePreview(dt); return; }
+  world.update(dt, Boolean(game) && game.ships.some((ship) => ship.state === 'alive'));
   if (stop.update(dt)) return;
   modeTime += dt;
   const choice = keyChoice;
@@ -681,6 +710,7 @@ function drawEffects(alpha) {
   ctx.save();
   FX.guard(ctx, FIELD, shipBoxes(alpha));
   FX.drawHits(ctx, look, (hit) => ({ image: hit.look === 'glitch' ? shipArt[hit.ship].pink : shipArt[hit.ship].normal, slice: shipArt[hit.ship].slice }));
+  FX.drawKills(ctx, look, (kind) => ({ image: bugArt[kind].frames[0], ghost: bugArt[kind].ghost[0] }));
   FX.drawParticles(ctx, look);
   ctx.restore();
 }
@@ -967,15 +997,19 @@ function draw(alpha) {
     ctx.rect(FIELD.left, -4, FIELD.width, Kit.HEIGHT + 8);
     ctx.clip();
     // Decoration first, at the back; then what plays, at full brightness, with the shots on top.
-    ctx.globalAlpha = FX.LIMITS.starAlpha;
-    drawStars();
-    ctx.globalAlpha = 1;
-    drawBehind(alpha);
-    drawEffects(alpha);
-    drawEnemies(alpha);
-    drawCaptive(alpha);
-    drawShips(alpha);
-    drawShots(alpha);
+    if (world.now && game) {
+      drawWorld(alpha);
+    } else {
+      ctx.globalAlpha = FX.LIMITS.starAlpha;
+      drawStars();
+      ctx.globalAlpha = 1;
+      drawBehind(alpha);
+      drawEffects(alpha);
+      drawEnemies(alpha);
+      drawCaptive(alpha);
+      drawShips(alpha);
+      drawShots(alpha);
+    }
     ctx.restore();
     ctx.restore();
     drawHud();
@@ -985,7 +1019,180 @@ function draw(alpha) {
     if (mode === 'play') drawOnTop(alpha);   // No text hides an attack.
     if (mode === 'over') drawOver();
   }
+  if (preview) drawPreviewText();
   fx.draw(ctx);
+}
+
+// ------------------------------------------------------------- the world effects (worlds.js)
+
+/**
+ * What must be drawn undistorted, at its true place and in its own look, on top of a world effect: what can
+ * hit a ship, and the ships. Add new things that play (a falling capsule, a small subagent) here.
+ */
+const UNDISTORTED = [
+  (alpha) => drawBehind(alpha),            // Trails of divers and beams.
+  (alpha) => drawEnemies(alpha, true),     // Divers.
+  (alpha) => drawCaptive(alpha),
+  (alpha) => drawShips(alpha),
+  (alpha) => drawShots(alpha),             // Enemy shots last: always on top.
+];
+function drawUndistorted(alpha) {
+  for (const part of UNDISTORTED) part(alpha);
+}
+
+/** The y of each row of the formation now, top to bottom. */
+function formationRows() {
+  const ys = new Set();
+  for (const enemy of game.enemies) if (enemy.state === 'form') ys.add(Math.round(enemy.y));
+  return [...ys].sort((a, b) => a - b);
+}
+
+/**
+ * A world effect plays: the stars, the wreck and the formation go to a layer, which worlds.js draws back
+ * distorted; then what plays is drawn undistorted over it.
+ */
+function drawWorld(alpha) {
+  const info = { rows: formationRows() };
+  const layer = worldLayer.ctx;
+  layer.setTransform(1, 0, 0, 1, 0, 0);
+  layer.clearRect(0, 0, Kit.WIDTH, Kit.HEIGHT);
+  ctx = layer;
+  try {
+    ctx.globalAlpha = FX.LIMITS.starAlpha;
+    drawStars();
+    ctx.globalAlpha = 1;
+    drawEffects(alpha);
+    drawFormation(alpha, info);
+  } finally {
+    ctx = screenCtx;
+  }
+  WORLDS.drawLayer(ctx, worldLayer.canvas, world, FIELD, info);
+  drawUndistorted(alpha);
+}
+
+/** The enemies that are not diving, in the look of the world effect now. */
+function drawFormation(alpha, info) {
+  const frame = Math.floor(clock / FLAP_SECONDS) % 2;
+  const v = world.now.variant;
+  const a = Math.min(1, world.amount());
+  const still = world.reduced ? 0 : 1;
+  const list = game.enemies.filter((enemy) => !RULES.DIVING.has(enemy.state));
+  list.forEach((enemy, i) => {
+    const x = Kit.feel.drawX(enemy, alpha);
+    const y = Kit.feel.drawY(enemy, alpha);
+    const f = enemy.state === 'form' ? frame : Math.floor(clock * 6) % 2;
+    const angle = enemy.angle + 90;
+    if (v === 'ghosts') {
+      // Pale, see-through ghosts that sway and bob; the true sprite shows through faintly.
+      const sway = Math.sin(world.now.t * 3 + enemy.id * 1.3) * 3 * a * still;
+      const bob = Math.sin(world.now.t * 2.2 + enemy.id) * 1.5 * a * still;
+      ctx.globalAlpha = 1 - 0.9 * a;
+      drawTurned(enemyFrames(enemy)[f], x, y, angle);
+      ctx.globalAlpha = 0.7 * a;
+      drawTurned(bugArt[enemy.kind].ghost[f], x + sway, y + bob - Math.round(4 * a * still), angle);   // Ghosts float up.
+      ctx.globalAlpha = 1;
+    } else if ((v === 'wrong' || v === 'source') && WORLDS.stillWrong(world, enemy, i, list.length, info)) {
+      if (v === 'source') drawTurned(codeArt[enemy.kind], x, y, 0);
+      else drawTurned(i % 4 === 3 ? tinyGhosty : bugArt[WRONG[enemy.kind]].frames[f], x, y, angle);
+    } else {
+      drawTurned(enemyFrames(enemy)[f], x, y, angle);
+    }
+  });
+  if (v === 'sweep' && !world.reduced) {
+    // The stars fall as code characters.
+    ctx.globalAlpha = 0.7 * a;
+    stars.forEach((star, i) => {
+      if (i % 2) return;
+      const fall = (star.y + world.now.t * 60) % Kit.HEIGHT;
+      drawTurned(fallingCode[i % 3], star.x, fall, 0);
+    });
+    ctx.globalAlpha = 1;
+  }
+}
+
+// ------------------------------------------------------------- the preview (?show=effects)
+
+// The nine world effects in turn on a field of stage ?stage (default 5). Left and right step, Space
+// replays, 2 switches between one player (the full version, no ship alive) and two (the soft version).
+const PREVIEW = { pause: 0.6, solo: params.get('players') !== '2', index: Math.max(0, Math.min(8, Number(params.get('effect')) || 0)), wait: 0, hold: params.has('hold') };
+
+function startPreview() {
+  const stage = Math.max(1, Math.min(99, Math.floor(Number(params.get('stage'))) || 5));
+  game = RULES.createGame({ players: [true, true], rng: RULES.seeded(7), stage });
+  botRngs = [RULES.seeded(108), RULES.seeded(109)];
+  // Play a realistic field: the bot until the formation is in and a few enemies dive and shoot.
+  const keep = () => game.ships.forEach((ship) => { ship.reserve = 9; if (ship.state === 'waiting') ship.respawn = 99; });
+  const busy = () => game.enemies.filter((e) => RULES.DIVING.has(e.state)).length >= 2 && game.enemyShots.length >= 3;
+  // The bots move but hold their fire, so the formation stays full.
+  const still = () => game.ships.map((_, p) => ({ ...RULES.bot(game, p, botRngs[p]), fire: false }));
+  for (let i = 0; i < 60 * 30 && !game.settled; i++) { RULES.step(game, still()); keep(); }
+  for (let i = 0; i < 60 * 12 && !(i > 60 && busy()); i++) { RULES.step(game, still()); keep(); }
+  markAll();
+  mode = 'preview';
+  banners = [];
+  labels = [];
+  look.clear();
+  previewPlay();
+}
+
+function previewPlay() {
+  const { kind, variant } = WORLDS.ALL[PREVIEW.index];
+  game.ships[0].state = 'alive';
+  game.ships[0].x = 120;
+  game.ships[1].state = PREVIEW.solo ? 'waiting' : 'alive';
+  game.ships[1].x = 200;
+  if (PREVIEW.solo) game.ships[0].state = 'waiting';
+  world.start(kind, { variant, soft: !PREVIEW.solo });
+  look.hit(kind, 0, 120, SHIP.y);
+  PREVIEW.wait = 0;
+}
+
+function updatePreview(dt) {
+  if (mode !== 'preview') startPreview();
+  modeTime += dt;
+  if (!PREVIEW.hold) world.update(dt, false);
+  if (!world.now) {
+    PREVIEW.wait += dt;
+    if (PREVIEW.wait > PREVIEW.pause) { PREVIEW.index = (PREVIEW.index + 1) % WORLDS.ALL.length; previewPlay(); }
+  }
+}
+
+function drawPreviewText() {
+  const { kind, variant } = WORLDS.ALL[PREVIEW.index];
+  const name = (NOTES.NAMES[kind] || NOTES.NAMES.bug).name;
+  ctx.fillStyle = PANEL;
+  ctx.fillRect(0, 0, FIELD.left - 1, Kit.HEIGHT);
+  ctx.fillRect(FIELD.right + 1, 0, Kit.WIDTH - FIELD.right - 1, Kit.HEIGHT);
+  const color = WORLDS.COLORS[kind].main;
+  const mid = FIELD.left / 2;
+  Kit.text(ctx, `${PREVIEW.index + 1} / 9`, mid, 10, { color: QUIET_TEXT, align: 'center' });
+  ({ HALLUCINATION: 'HALLU- CINATION' }[name] || name).split(' ').forEach((word, i) => Kit.text(ctx, word, mid, 24 + i * 10, { color, align: 'center', shadow: '#000' }));
+  WORLDS.NAMES[variant].split(' ').forEach((word, i) => Kit.text(ctx, word, mid, 52 + i * 10, { color: TEXT_LIGHT, align: 'center', shadow: '#000' }));
+  Kit.text(ctx, PREVIEW.solo ? 'FULL' : 'SOFT', mid, 80, { color: GOOD, align: 'center' });
+  const right = FIELD.right + 1 + (Kit.WIDTH - FIELD.right - 1) / 2;
+  ['< > STEP', 'SPACE', 'REPLAY', '2 FULL', 'OR SOFT'].forEach((line, i) => Kit.text(ctx, line, right, 20 + i * 10, { color: QUIET_TEXT, align: 'center' }));
+}
+
+if (preview) {
+  addEventListener('keydown', (event) => {
+    if (event.code === 'ArrowRight') PREVIEW.index = (PREVIEW.index + 1) % 9;
+    else if (event.code === 'ArrowLeft') PREVIEW.index = (PREVIEW.index + 8) % 9;
+    else if (event.code === 'Digit2' || event.code === 'Numpad2') PREVIEW.solo = !PREVIEW.solo;
+    else if (event.code !== 'Space') return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (mode === 'preview') previewPlay();
+  }, { capture: true });
+  // For the screenshot scripts: show effect i (0-8) at t seconds, full or soft, and hold it there.
+  globalThis.bugBashPreview = {
+    show(index, t, solo, hold = true) {
+      if (mode !== 'preview') startPreview();
+      PREVIEW.index = index; PREVIEW.solo = solo; PREVIEW.hold = hold;
+      previewPlay();
+      world.update(t, false);
+    },
+    times: () => ({ work: [...workTimes], frame: [...frameTimes] }),
+  };
 }
 
 // The frame-time overlay, for a test of speed on the cabinet's computer.

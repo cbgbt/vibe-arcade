@@ -41,6 +41,8 @@
     attractScale: 0.5,        // Decoration in the attract demo.
     starAlpha: 0.45,          // The stars in play: dim, so that no star is taken for an enemy shot.
     shake: { hit: 3, half: 2, captured: 2 },   // px; docs/feel.md: 4 at most.
+    killSeconds: 0.4,         // An enemy's own small effect when a player destroys it.
+    killsAtOnce: 8,           // At the cap the oldest goes.
     // Hitstop (Kit.feel.FEEL.hitstop): heavy for a lost ship, medium for a lost half or a capture. No flash for a hit.
   });
 
@@ -83,7 +85,7 @@
 
   /** Make the effects of one game page. `random` is for looks only (never the rules' rng). */
   function createEffects(random = Math.random) {
-    const fx = { particles: [], hits: [], trails: new Map(), level: 1, attract: false, divers: 0 };
+    const fx = { particles: [], hits: [], kills: [], trails: new Map(), level: 1, attract: false, divers: 0 };
 
     /** Add a particle; at the cap the oldest one goes. */
     function add(p) {
@@ -135,8 +137,25 @@
       hit.scale *= 0.6;
     };
 
+    /**
+     * A player destroyed an enemy of `kind` at (x, y): its own small effect. A syntax bug drops a few code
+     * characters, a race condition splits in two halves that slide apart, a hallucination fades out as a
+     * ghost that rises.
+     */
+    fx.kill = (kind, x, y) => {
+      if (kind === 'bug') {
+        const look = KIND_LOOK.bug;
+        for (let i = 0; i < 3; i++) {
+          add({ x: x - 3 + i * 3, y, vx: (i - 1) * 12, vy: -20 - random() * 15, g: 160, life: LIMITS.killSeconds, color: look.colors[i % 2], glyph: Math.floor(random() * GLYPHS.length) });
+        }
+        return;
+      }
+      if (fx.kills.length >= LIMITS.killsAtOnce) fx.kills.shift();
+      fx.kills.push({ kind, x, y, t: 0 });
+    };
+
     /** Forget every effect: a new stage or a new game. */
-    fx.clear = () => { fx.particles = []; fx.hits = []; fx.trails.clear(); };
+    fx.clear = () => { fx.particles = []; fx.hits = []; fx.kills = []; fx.trails.clear(); };
 
     /** A player's next ship is in: its old hit effect is gone (it already ended; this makes it sure). */
     fx.respawn = (player) => { fx.hits = fx.hits.filter((h) => h.player !== player); };
@@ -152,6 +171,8 @@
         p.age += dt;
       }
       fx.particles = fx.particles.filter((p) => p.age < p.life);
+      for (const k of fx.kills) k.t += dt;
+      fx.kills = fx.kills.filter((k) => k.t < LIMITS.killSeconds);
       for (const h of fx.hits) h.t += dt;
       fx.hits = fx.hits.filter((h) => h.t < LIMITS.hitSeconds);
       if (!game) return;
@@ -296,6 +317,33 @@
     }
   }
 
+  /**
+   * Draw the kill effects of race conditions (two halves slide apart) and hallucinations (a pale ghost rises
+   * and fades). `art(kind)` gives { image, ghost } canvases of that enemy.
+   */
+  function drawKills(ctx, fx, art) {
+    for (const k of fx.kills) {
+      const t = k.t / LIMITS.killSeconds;
+      const a = art(k.kind);
+      const w = a.image.width;
+      const h = a.image.height;
+      const left = Math.round(k.x - w / 2);
+      const top = Math.round(k.y - h / 2);
+      ctx.globalAlpha = (1 - t) * 0.85;
+      if (k.kind === 'moth') {
+        const half = Math.floor(w / 2);
+        const d = Math.round(1 + 6 * t);
+        ctx.drawImage(a.image, 0, 0, half, h, left - d, top - Math.round(2 * t), half, h);
+        ctx.drawImage(a.image, half, 0, w - half, h, left + half + d, top + Math.round(2 * t), w - half, h);
+      } else {
+        const sway = Math.round(Math.sin(k.t * 18) * 1.5);
+        ctx.globalAlpha = (1 - t) * 0.6;
+        ctx.drawImage(a.ghost, left + sway, top - Math.round(8 * t));
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
   /** Draw an enemy shot of `kind` at (x, y): a dark edge, the pellet in the shots' own color, the kind's mark. */
   function drawShot(ctx, kind, x, y, clock) {
     const shape = SHOT_SHAPES[kind] || SHOT_SHAPES.bug;
@@ -310,5 +358,5 @@
     for (const [dx, dy] of shape) ctx.fillRect(x + dx, y + dy, 1, 1);
   }
 
-  BB.EFFECTS = { LIMITS, SHOT_COLORS, SHOT_BODY, SHOT_SHAPES, KIND_LOOK, GLYPHS, calm, createEffects, guard, drawParticles, drawHits, drawShot };
+  BB.EFFECTS = { LIMITS, SHOT_COLORS, SHOT_BODY, SHOT_SHAPES, KIND_LOOK, GLYPHS, calm, createEffects, guard, drawParticles, drawHits, drawKills, drawShot };
 })();
