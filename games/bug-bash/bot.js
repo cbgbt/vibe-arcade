@@ -1,6 +1,7 @@
 // bot.js: a simple player for the demo and the tests. It reads the game and
 // returns the input of one player for this step: it keeps out of the way of
-// shots, divers and beams, moves under an enemy and fires when one is above.
+// shots, divers and beams, moves under an enemy and fires when one is above,
+// and moves under a power-up capsule that falls close by.
 // No drawing; Node loads it in the tests.
 (() => {
   const BB = (globalThis.BugBash = globalThis.BugBash || {});
@@ -30,7 +31,8 @@
     }
     if (rng() < 0.01) memo.jitter = (rng() - 0.5) * 30;
     const { SHIP, FIELD } = BB;
-    const half = ship.dual ? SHIP.width : SHIP.width / 2;
+    const half = SHIP.width / 2;
+    const wide = ship.subs && ship.subs.length ? BB.POWERUPS.SUB.gap : 0;   // Its subagents fire beside it.
 
     // Danger: the x of the nearest thing that will hit the ship soon.
     let danger = null;
@@ -41,7 +43,7 @@
     };
     game.enemyShots.forEach((shot) => consider(shot.x + shot.vx * ((SHIP.y - shot.y) / shot.vy), shot.y, 6));
     game.enemies.forEach((enemy) => { if (enemy.state !== 'form') consider(enemy.x + (enemy.vx || 0) * 0.15, enemy.y, 9, 128); });
-    if (!ship.dual) {
+    if (!(ship.subs && ship.subs.length)) {
       game.enemies.forEach((enemy) => {
         if (enemy.state === 'beam' || enemy.state === 'toBeam') {
           const dx = enemy.x - ship.x;
@@ -63,7 +65,10 @@
         const score = Math.abs(enemy.x + lead - ship.x);
         if (!target || score < target.score) target = { score, x: enemy.x + lead };
       }
-      const want = target ? target.x + memo.jitter * 0.2 : FIELD.center + memo.jitter;
+      let want = target ? target.x + memo.jitter * 0.2 : FIELD.center + memo.jitter;
+      // A capsule close by and low: go under it (simple catching).
+      const capsule = game.capsule;
+      if (capsule && capsule.y > 110 && Math.abs(capsule.x - ship.x) < 40) want = capsule.x;
       if (want > ship.x + 2) x = 1;
       else if (want < ship.x - 2) x = -1;
     }
@@ -71,12 +76,11 @@
     // Lead a moving enemy: aim where it will be when the shot gets there.
     const above = game.enemies.some((enemy) => {
       const lead = leadOf(enemy, SHIP.y) + memo.aim;
-      return Math.abs(enemy.x + lead - ship.x) < 6 + (ship.dual ? 7 : 0) && enemy.y < SHIP.y - 10;
+      return Math.abs(enemy.x + lead - ship.x) < 6 + wide && enemy.y < SHIP.y - 10;
     });
-    const captive = game.captive;
-    const blocked = captive && (captive.state === 'held' || captive.state === 'pulled') && Math.abs(captive.x - ship.x) < 9;
+    // Shots pass through a captive ship, so the bot fires at its captor too.
     let fire = false;
-    if (above && !blocked && memo.wait === 0) {
+    if (above && memo.wait === 0) {
       fire = true;
       memo.wait = 6 + Math.floor(rng() * 6);
     }

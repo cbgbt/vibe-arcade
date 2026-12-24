@@ -45,7 +45,7 @@ test('ships lost rise from stage 1 to stages 5 and 6, for a good and a weak bot'
       game.ships[0].reserve = 99;
       const rng = BB.seeded(seed * 977);
       while (game.stage === stage && game.time < 120) {
-        for (const e of BB.step(game, [BB.bot(game, 0, rng, BB.BOT_SKILL[skill])])) if (e.type === 'shipLost' || e.type === 'halfLost') n += 1;
+        for (const e of BB.step(game, [BB.bot(game, 0, rng, BB.BOT_SKILL[skill])])) if (e.type === 'shipLost' || e.type === 'subLost') n += 1;
       }
     }
     return n / 30;

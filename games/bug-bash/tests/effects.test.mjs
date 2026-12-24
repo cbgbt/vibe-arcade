@@ -164,7 +164,7 @@ test('the rules give each enemy shot its kind, and the enemyShot event says who 
   assert.ok(game.enemyShots.every((s) => ['bug', 'moth', 'boss'].includes(s.kind)));
 });
 
-test('a crash tells `by` (the kind that crashed) and `cause` crash, for a ship and for half a dual fighter', () => {
+test('a crash tells `by` (the kind that crashed) and `cause` crash, for a ship and for a subagent', () => {
   const game = arena();
   const ship = game.ships[0];
   addEnemy(game, 'moth', { x: ship.x, y: BB.SHIP.y, state: 'dive' });
@@ -172,13 +172,13 @@ test('a crash tells `by` (the kind that crashed) and `cause` crash, for a ship a
   assert.equal(lost.by, 'moth');
   assert.equal(lost.cause, 'crash');
 
+  // Changed on purpose: the double ship is gone; a subagent is lost alone.
   const dual = arena();
   const s = dual.ships[0];
-  s.dual = true;
-  s.partner = 0;
-  s.partnerSide = 1;
-  addEnemy(dual, 'bug', { x: s.x - BB.SHIP.width / 2, y: BB.SHIP.y, state: 'dive' });
-  const half = BB.step(dual, [{ x: 0, fire: false }, { x: 0, fire: false }]).find((e) => e.type === 'halfLost');
+  BB.POWERUPS.addSubagents(s, s.x, BB.POWERUPS.SUB.y);
+  s.subs.forEach((sub) => { sub.x = s.x + sub.side * BB.POWERUPS.SUB.gap; sub.y = BB.POWERUPS.SUB.y; });
+  addEnemy(dual, 'bug', { x: s.x - BB.POWERUPS.SUB.gap, y: BB.POWERUPS.SUB.y, state: 'dive' });
+  const half = BB.step(dual, [{ x: 0, fire: false }, { x: 0, fire: false }]).find((e) => e.type === 'subLost');
   assert.equal(half.by, 'bug');
   assert.equal(half.cause, 'crash');
 });
@@ -190,8 +190,8 @@ const UNHOOK = [
   ['function loseShip(game, ship, why, by, cause) {', 'function loseShip(game, ship, why) {'],
   ["emit(game, why === 'hit' ? { type: 'shipLost', player: ship.index, x, why, by, cause } : { type: 'shipLost', player: ship.index, x, why });", "emit(game, { type: 'shipLost', player: ship.index, x, why });"],
   ['function hitShip(game, ship, x, by, cause) {', 'function hitShip(game, ship, x) {'],
-  ['partner: ship.partner, by, cause });', 'partner: ship.partner });'],
   ["loseShip(game, ship, 'hit', by, cause);", "loseShip(game, ship, 'hit');"],
+  ['if (PU().shieldTakes(game, ship, x, by, cause)) return;', 'if (PU().shieldTakes(game, ship, x)) return;'],
   ["hitShip(game, ship, shot.x, shot.kind, 'shot');", 'hitShip(game, ship, shot.x);'],
   ["hitShip(game, ship, x, enemy.kind, 'crash');", 'hitShip(game, ship, x);'],
 ];
@@ -200,6 +200,7 @@ const UNHOOK = [
 function loadRules(edit = (source) => source) {
   const context = vm.createContext({ Math, console });
   context.globalThis = context;
+  vm.runInContext(readFileSync(join(DIR, 'powerups.js'), 'utf8'), context, { filename: 'powerups.js' });
   vm.runInContext(edit(readFileSync(join(DIR, 'rules.js'), 'utf8')), context, { filename: 'rules.js' });
   vm.runInContext(readFileSync(join(DIR, 'bot.js'), 'utf8'), context, { filename: 'bot.js' });
   return context.BugBash;

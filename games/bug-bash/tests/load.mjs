@@ -6,11 +6,11 @@ import vm from 'node:vm';
 
 const DIR = join(dirname(fileURLToPath(import.meta.url)), '..');
 
-/** Return the BugBash namespace with rules.js and bot.js loaded. */
+/** Return the BugBash namespace with powerups.js, rules.js and bot.js loaded. */
 export function loadBB() {
   const context = vm.createContext({ Math, console });
   context.globalThis = context;
-  for (const file of ['rules.js', 'bot.js']) {
+  for (const file of ['powerups.js', 'rules.js', 'bot.js']) {
     vm.runInContext(readFileSync(join(DIR, file), 'utf8'), context, { filename: file });
   }
   return context.BugBash;

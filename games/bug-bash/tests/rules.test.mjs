@@ -41,17 +41,19 @@ function stepUntil(game, inputs, until, max = 600) {
 }
 
 const has = (type) => (events) => events.some((event) => event.type === type);
+const giveSubs = (ship) => BB.POWERUPS.addSubagents(ship, ship.x, BB.POWERUPS.SUB.y);
 
-test('a ship has at most 2 shots on the screen; a dual fighter fires 2 at a time', () => {
+// Changed on purpose: the dual fighter is gone; subagents add a small shot each to a volley.
+test('a ship has at most 2 shots on the screen; with subagents a volley is 3 shots', () => {
   const game = BB.createGame({ players: [true, false], rng: BB.seeded(1) });
   for (let i = 0; i < 10; i++) BB.step(game, [FIRE]);
   assert.equal(game.shots.length, 2);
   assert.equal(game.ships[0].shotsFired, 2);
   game.shots = [];
-  game.ships[0].dual = true;
+  giveSubs(game.ships[0]);
   for (let i = 0; i < 10; i++) BB.step(game, [FIRE]);
-  assert.equal(game.shots.length, 4);
-  assert.deepEqual([...new Set(game.shots.map((shot) => shot.x))].length, 2);
+  assert.equal(game.shots.length, 6);
+  assert.equal(game.shots.filter((shot) => shot.small).length, 4);
 });
 
 test('a press a little before a shot is free still fires (input buffer)', () => {
@@ -129,16 +131,16 @@ test('the beam captures a ship: the player loses that ship, and the captive goes
   assert.ok(Math.abs(game.captive.y - (boss.y - BB.CAPTIVE_OFFSET)) < 0.01);
 });
 
-test('a dual fighter is not caught by the beam', () => {
+test('a ship with subagents is not caught by the beam', () => {
   const game = arena();
-  game.ships[0].dual = true;
+  giveSubs(game.ships[0]);
   const boss = addEnemy(game, 'boss', { state: 'beam', x: game.ships[0].x, y: BB.BEAM.y, beam: { t: BB.BEAM.grow + 0.1, caught: null } });
   const events = stepUntil(game, [IDLE], () => boss.state !== 'beam', 400);
   assert.ok(!events.some((event) => event.type === 'captured'));
   assert.equal(game.ships[0].state, 'alive');
 });
 
-test('shooting the captor while it dives frees the captive: it joins as a dual fighter with double shots', () => {
+test('shooting the captor while it dives frees the captive: it flies home and turns into the pair of subagents', () => {
   const game = arena();
   const boss = captureShip(game);
   stepUntil(game, [IDLE], () => boss.state === 'form');
@@ -147,53 +149,56 @@ test('shooting the captor while it dives frees the captive: it joins as a dual f
   Object.assign(boss, { state: 'dive', x: game.ships[0].x, y: 70, vx: 0, targetX: game.ships[0].x });
   let events = stepUntil(game, () => { game.ships[0].x = boss.x; return [FIRE]; }, has('kill'));
   assert.ok(events.some((event) => event.type === 'freed' && event.player === 0));
-  events = stepUntil(game, [IDLE], has('dual'));
-  assert.ok(events.some((event) => event.type === 'dual'));
-  assert.equal(game.ships[0].dual, true);
+  events = stepUntil(game, [IDLE], has('subagents'));
+  assert.ok(events.some((event) => event.type === 'subagents' && event.from === 'freed'));
+  assert.equal(game.ships[0].subs.length, 2);
   assert.equal(game.captive, null);
   game.shots = [];
   BB.step(game, [FIRE]);
-  assert.equal(game.shots.length, 2);
+  assert.equal(game.shots.length, 3);
 });
 
-test('a hit on a dual fighter costs only the half that is hit', () => {
+test('a hit on a subagent costs only that subagent: the ship and the other fly on', () => {
   const game = arena();
   const ship = game.ships[0];
-  ship.dual = true;
   ship.x = 160;
-  game.enemyShots.push({ x: ship.x - 7, y: BB.SHIP.y - 10, vx: 0, vy: 120 });
-  const events = stepUntil(game, [IDLE], has('halfLost'), 30);
-  assert.ok(events.some((event) => event.type === 'halfLost'));
-  assert.equal(ship.dual, false);
+  giveSubs(ship);
+  for (let i = 0; i < 60; i++) BB.step(game, [IDLE]);   // They settle beside the ship.
+  const left = ship.subs.find((sub) => sub.side < 0);
+  game.enemyShots.push({ x: left.x, y: BB.SHIP.y - 10, vx: 0, vy: 120, kind: 'bug' });
+  const events = stepUntil(game, [IDLE], has('subLost'), 30);
+  assert.ok(events.some((event) => event.type === 'subLost' && event.side === -1 && event.left === 1 && event.by === 'bug'));
+  assert.deepEqual([...ship.subs.map((sub) => sub.side)], [1]);
   assert.equal(ship.state, 'alive');
   assert.equal(ship.reserve, 2);
-  assert.equal(ship.x, 167);
 });
 
-test('shooting the captured ship destroys it', () => {
+// Changed on purpose: shots pass through a captive now (they destroyed it before).
+test('shots pass through the captured ship and hit its captor, which frees it', () => {
   const game = arena([true, true]);
   captureShip(game, 0);
-  // Player 2 shoots up into the ship while the beam pulls it.
-  // Player 2 waits until the ship is well up in the beam, below its captor, and shoots up into it.
+  // Player 2 shoots up into the ship while the beam pulls it: the shots go through it to the captor above.
   const events = stepUntil(game, () => {
-    const up = game.captive && game.captive.y < 140;
+    const up = game.captive && game.captive.state === 'pulled' && game.captive.y < 140;
     if (up) game.ships[1].x = game.captive.x;
     return [IDLE, up ? FIRE : IDLE];
-  }, has('captiveLost'), 300);
-  assert.ok(events.some((event) => event.type === 'captiveLost' && event.owner === 0 && event.player === 1));
-  assert.equal(game.captive, null);
+  }, has('freed'), 300);
+  assert.ok(!events.some((event) => event.type === 'captiveLost'));
+  assert.ok(events.some((event) => event.type === 'damage'));
+  assert.ok(events.some((event) => event.type === 'freed' && event.player === 1 && event.owner === 0));
 });
 
-test('a captive whose captor is shot in the formation flies off and is lost', () => {
+// Changed on purpose: a captor shot in the formation frees its captive too (it flew off and was lost before).
+test('a captive whose captor is shot in the formation is freed and turns into the subagents', () => {
   const game = arena();
   const boss = captureShip(game);
   stepUntil(game, [IDLE], () => boss.state === 'form');
   stepUntil(game, [IDLE], () => game.ships[0].state === 'alive');
   boss.hp = 1;
   const events = stepUntil(game, () => { game.ships[0].x = boss.x; return [FIRE]; }, has('kill'));
-  assert.ok(events.some((event) => event.type === 'captiveLeaves'));
+  assert.ok(events.some((event) => event.type === 'freed' && event.owner === 0));
   stepUntil(game, [IDLE], () => !game.captive);
-  assert.equal(game.ships[0].dual, false);
+  assert.equal(game.ships[0].subs.length, 2);
 });
 
 test('the bonus stage: no enemy fire, a hit count, and the perfect bonus for all 40', () => {
@@ -270,15 +275,17 @@ test('one player is out and the other plays on; the game ends when both are out'
   assert.equal(stats.shots, game.ships[1].shotsFired);
 });
 
-test('the other player can free a captive, and it joins the one who shot its captor', () => {
+// Changed on purpose: a freed ship goes home to its owner (it joined the one who shot before).
+test('the other player can free a captive, and it goes home to its owner', () => {
   const game = arena([true, true]);
   const boss = captureShip(game, 0);
   stepUntil(game, [IDLE, IDLE], () => boss.state === 'form');
   Object.assign(boss, { state: 'dive', x: 200, y: 70, vx: 0, targetX: 200 });
   game.ships[1].x = 200;
-  const events = stepUntil(game, () => { game.ships[1].x = boss.x; return [IDLE, FIRE]; }, has('dual'), 600);
-  assert.ok(events.some((event) => event.type === 'dual' && event.player === 1 && event.owner === 0));
-  assert.equal(game.ships[1].partner, 0);
+  const events = stepUntil(game, () => { game.ships[1].x = boss.x; return [IDLE, FIRE]; }, (ev) => ev.some((e) => e.type === 'subagents' || e.type === 'shipBack'), 900);
+  assert.ok(events.some((event) => event.type === 'freed' && event.player === 1 && event.owner === 0));
+  assert.ok(events.some((event) => (event.type === 'subagents' || event.type === 'shipBack') && event.player === 0));
+  assert.equal(game.ships[1].subs.length, 0);
 });
 
 test('the same seed gives the same run', () => {
@@ -293,16 +300,16 @@ test('the same seed gives the same run', () => {
   assert.notEqual(JSON.stringify({ steps, x: other.ships.map((ship) => ship.x) }), JSON.stringify({ steps: JSON.parse(run()).steps, x: JSON.parse(run()).x }));
 });
 
-test('two ships pass through each other, single and double', () => {
+test('two ships pass through each other, with and without subagents', () => {
   const game = BB.createGame({ players: [true, true], rng: BB.seeded(1) });
   game.phase = 'play';
   const [a, b] = game.ships;
   const start = b.x - a.x;
   for (let i = 0; i < 200; i++) BB.step(game, [{ x: 1, fire: false }, { x: -1, fire: false }]);
   assert.ok(a.x > b.x, `they crossed: ${a.x} ${b.x}, ${start} apart before`);
-  b.dual = true; b.partner = 1; b.partnerSide = 1;
+  giveSubs(b);
   for (let i = 0; i < 200; i++) BB.step(game, [{ x: -1, fire: false }, { x: 1, fire: false }]);
-  assert.ok(a.x < b.x, `a double ship too: ${a.x} ${b.x}`);
+  assert.ok(a.x < b.x, `a ship with subagents too: ${a.x} ${b.x}`);
 });
 
 test('with the ships on top of each other, one shot or one crash takes one ship, and a beam the nearer one', () => {

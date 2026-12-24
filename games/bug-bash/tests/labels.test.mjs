@@ -68,11 +68,12 @@ test('every way to lose a ship tells game.js who did it, and game.js says it', (
     game = arena([true, false]);
     addEnemy(game, kind, { x: game.ships[0].x, y: BB.SHIP.y, state: 'dive' });
     cases.push([kind, 'crash', steps(game, 1).find((e) => e.type === 'shipLost')]);
-    // Half of a dual fighter.
+    // A subagent (changed on purpose: it replaced half of a dual fighter).
     game = arena([true, false]);
-    Object.assign(game.ships[0], { dual: true, partner: 0, partnerSide: 1 });
-    game.enemyShots.push({ x: game.ships[0].x - BB.SHIP.width / 2, y: BB.SHIP.y - 10, vx: 0, vy: 120, kind });
-    cases.push([kind, 'shot', steps(game, 20).find((e) => e.type === 'halfLost')]);
+    BB.POWERUPS.addSubagents(game.ships[0], game.ships[0].x, BB.POWERUPS.SUB.y);
+    steps(game, 60);
+    game.enemyShots.push({ x: game.ships[0].subs[0].x, y: BB.SHIP.y - 10, vx: 0, vy: 120, kind });
+    cases.push([kind, 'shot', steps(game, 20).find((e) => e.type === 'subLost')]);
     // The last ship.
     game = arena([true, false]);
     game.ships[0].reserve = 0;
@@ -86,9 +87,9 @@ test('every way to lose a ship tells game.js who did it, and game.js says it', (
     assert.equal(event.by, kind);
     assert.equal(event.cause, cause);
   }
-  // game.js says the cause for a hit, a lost half and a capture (by a hallucination: only its beam takes a ship).
+  // game.js says the cause for a hit, a lost subagent and a capture (by a hallucination: only its beam takes a ship).
   assert.match(GAME_JS, /type === 'shipLost' && event\.why === 'hit'\) \{[\s\S]*?sayCause\(event\.player, attacker\(event\), event\.x\);/);
-  assert.match(GAME_JS, /type === 'halfLost'\) \{[\s\S]*?sayCause\(event\.player, attacker\(event\), event\.x\);/);
+  assert.match(GAME_JS, /type === 'subLost'\) \{[\s\S]*?sayCause\(event\.player, attacker\(event\), event\.x\);/);
   assert.match(GAME_JS, /type === 'captured'\) \{[\s\S]*?sayCause\(event\.player, 'boss', event\.x, 'BY'\);/);
 });
 
@@ -156,17 +157,15 @@ test('in a full panel, HIT BY and the sprite stay, above REVERTED TO CHECKPOINT'
   assert.ok(hit.indexOf('sayCause(') < hit.indexOf("'REVERTED TO CHECKPOINT'"));
 });
 
-test('a capture fits whole: CONTEXT HIJACKED, BY and the sprite, and the tip', () => {
+// Changed on purpose: CAPTURED and one tip (SHOOT, the sprite, TO FREE IT) replace CONTEXT HIJACKED and the old tips.
+test('a capture fits whole: CAPTURED, BY and the sprite, and the tip', () => {
   const p = NOTES.PRIORITY;
   const queue = [
-    { text: 'CONTEXT LOST', priority: p.minor },
-    { text: 'CONTEXT HIJACKED', priority: p.capture },
+    { text: 'SUBAGENT LOST', priority: p.lost },
+    { text: 'CAPTURED', priority: p.capture },
     { text: 'BY', priority: p.cause, icon: 'boss', height: 11 },
     ...[...GAME_JS.matchAll(/panelNote\(player, '([^']+)'[^\n]*?priority: NOTE\.(\w+)[^\n]*\);/g)].map((m) => ({ text: m[1], priority: p[m[2]], ...(/icon: 'boss'/.test(m[0]) ? { icon: 'boss', height: 11 } : {}) })),
   ];
   const shown = [...NOTES.layout(queue)].map((item) => item.note.text);
-  assert.deepEqual(shown, ['CONTEXT HIJACKED', 'BY', 'SHOOT', 'AS IT DIVES']);
-  // Once CONTEXT HIJACKED and BY are gone (2 s), DO NOT HIT YOUR SHIP has room.
-  const later = [...NOTES.layout(queue.filter((n) => n.text !== 'CONTEXT HIJACKED' && n.text !== 'BY'))].map((item) => item.note.text);
-  assert.ok(later.includes('DO NOT HIT YOUR SHIP'), later.join(' / '));
+  assert.deepEqual(shown.slice(-4), ['CAPTURED', 'BY', 'SHOOT', 'TO FREE YOUR SHIP']);
 });

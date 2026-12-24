@@ -4,9 +4,10 @@
 // ship that moves left and right along the bottom and fires up, at most two
 // shots of a ship on the screen; three ranks of enemies that fly in on
 // looping paths, settle in a formation and then dive and shoot; a top rank
-// that takes two hits and can catch a ship in a beam; a rescued ship that
-// fights beside its rescuer as a dual fighter; a bonus stage (stage 3, then
-// each 4th) in which the enemies fly through and do not shoot.
+// that takes two hits and can catch a ship in a beam; a freed ship that
+// comes back as a pair of small subagents beside its owner (powerups.js);
+// power-up capsules (powerups.js); a bonus stage (stage 3, then each 4th) in
+// which the enemies fly through and do not shoot.
 //
 // Two players play at the same time, each with their own ships and score.
 //
@@ -18,9 +19,10 @@
   const BB = (globalThis.BugBash = globalThis.BugBash || {});
 
   const DT = 1 / 60;
+  const PU = () => BB.POWERUPS;   // powerups.js: the subagents and the capsules.
   // The play field: a centered column of the 320 x 180 screen. The original
   // is portrait; this field keeps its width to ship size ratio (a ship is 14
-  // of 200 px, a dual fighter 28) and the side panels hold the scores.
+  // of 200 px) and the side panels hold the scores.
   const FIELD = { left: 60, right: 260, width: 200, center: 160, height: 180 };
   const SHIP = { y: 170, width: 14, height: 16, speed: 96, hitW: 10, hitH: 12 };
   const SHOT = { speed: 300, perShip: 2, buffer: 6 };   // buffer: steps that an early press waits.
@@ -257,7 +259,7 @@
   function makeShip(index, count) {
     return {
       index, playing: true, x: startX(index, count), dx: 0, state: 'alive', reserve: START_RESERVE,
-      dual: false, partner: -1, respawn: 0, score: 0, nextExtra: EXTRA_LIVES.first,
+      subs: [], power: null, shield: false, respawn: 0, score: 0, nextExtra: EXTRA_LIVES.first,
       shotsFired: 0, hits: 0, buffer: 0, challengeHits: 0,
     };
   }
@@ -279,7 +281,7 @@
       return ship;
     });
     const game = {
-      rng: options.rng, ships, enemies: [], shots: [], enemyShots: [], captive: null,
+      rng: options.rng, dropRng: options.dropRng || seeded(0x5eed), ships, enemies: [], shots: [], enemyShots: [], captive: null, capsule: null,
       stage: (options.stage || 1) - 1, phase: 'intro', phaseTime: 0, time: 0, waves: [], waveIndex: 0, waveTime: 0,
       diveTimer: 0, nextId: 1, formationTime: 0, settled: false, challenge: false, challengeKills: 0, results: null, events: [],
     };
@@ -306,7 +308,8 @@
     game.challengeKills = 0;
     game.results = null;
     game.ships.forEach((ship) => { ship.challengeHits = 0; });
-    game.captive = null;   // A stage ends only when no captor is left, so only a captive that flies off can be here.
+    game.captive = null;   // A stage ends only when no captor and no freed ship is left.
+    PU().startStageDrops(game);
     emit(game, { type: 'stage', stage: game.stage, challenge: game.challenge });
   }
 
@@ -412,8 +415,9 @@
 
   /** The lowest and highest x of a ship's middle in the field. */
   function shipBounds(ship) {
-    const half = ship.dual ? SHIP.width : SHIP.width / 2;
-    return [FIELD.left + half, FIELD.right - half];
+    // With a subagent on a side, the ship keeps room for it there.
+    const room = (side) => ((ship.subs || []).some((sub) => sub.side === side) ? PU().SUB.gap + PU().SUB.wall : SHIP.width / 2);
+    return [FIELD.left + room(-1), FIELD.right - room(1)];
   }
 
   /** Where a ship is shown (and hit): its true place moved by its spread offset, inside the field. */
@@ -426,7 +430,7 @@
   function spreadShips(game) {
     const live = liveShips(game);
     const target = new Map(game.ships.map((ship) => [ship, 0]));
-    if (live.length === 2 && !live.some((ship) => ship.dual) && Math.abs(live[0].x - live[1].x) < SPREAD) {
+    if (live.length === 2 && Math.abs(live[0].x - live[1].x) < SPREAD) {
       const [a, b] = live;
       // The left one: by the true places; at the same place, the one shown left now (Player 1 at first).
       const d = a.x - b.x;
@@ -467,7 +471,7 @@
     enemy.shotsLeft = game.challenge ? 0 : game.diff.shots + (game.diff.extraShot > 0 && game.rng() < game.diff.extraShot ? 1 : 0);
     enemy.shotTimer = 0;
     enemy.vx = 0;
-    const target = beam ? pick(game.rng, liveShips(game).filter((ship) => !ship.dual)) : nearestShip(game, enemy.x);
+    const target = beam ? pick(game.rng, liveShips(game).filter((ship) => !ship.subs.length)) : nearestShip(game, enemy.x);
     enemy.targetX = target ? target.x : FIELD.center;
     emit(game, { type: 'dive', id: enemy.id, kind: enemy.kind });
   }
@@ -487,7 +491,7 @@
     const bosses = formed.filter((other) => other.kind === 'boss');
     const enemy = bosses.length && game.rng() < BOSS_PICK ? pick(game.rng, bosses) : pick(game.rng, formed);
     if (enemy.kind !== 'boss') { startDive(game, enemy, false); return; }
-    const singles = liveShips(game).filter((ship) => !ship.dual);
+    const singles = liveShips(game).filter((ship) => !ship.subs.length);   // A ship with subagents is not beamed.
     const beaming = game.enemies.some((other) => other.beamDive && DIVING.has(other.state));
     const canBeam = !game.captive && singles.length > 0 && !beaming && !enemy.captive;
     if (canBeam && game.rng() < game.diff.beamChance) { startDive(game, enemy, true); return; }
@@ -604,7 +608,7 @@
     const full = beam.t > BEAM.grow && beam.t < BEAM.grow + BEAM.hold;
     if (full && !game.captive) {
       // The single ship nearest the beam's middle (two may overlap), not in its spawn grace.
-      const ship = liveShips(game).filter((s) => !s.dual && !(s.safe > 0) && Math.abs(shownX(s) - enemy.x) < BEAM.halfWidth)
+      const ship = liveShips(game).filter((s) => !s.subs.length && !(s.safe > 0) && Math.abs(shownX(s) - enemy.x) < BEAM.halfWidth)
         .sort((a, b) => Math.abs(shownX(a) - enemy.x) - Math.abs(shownX(b) - enemy.x))[0];
       if (ship) {
         beam.caught = ship.index;
@@ -714,9 +718,8 @@
   /** A ship is lost (hit, or caught by a beam): the next ship comes after a wait, or the player is out. */
   function loseShip(game, ship, why, by, cause) {
     const x = shownX(ship);
-    ship.dual = false;
+    PU().onShipLost(ship);
     ship.dx = 0;
-    ship.partner = -1;
     ship.respawn = 0;
     if (ship.reserve > 0) {
       ship.reserve -= 1;
@@ -748,42 +751,32 @@
     }
     if (ship.state !== 'alive') return;
     if (ship.safe > 0) ship.safe -= DT;
-    const half = ship.dual ? SHIP.width : SHIP.width / 2;
-    ship.x = clamp(ship.x + (input.x || 0) * SHIP.speed * DT, FIELD.left + half, FIELD.right - half);
+    const [lo, hi] = shipBounds(ship);
+    ship.x = clamp(ship.x + (input.x || 0) * SHIP.speed * DT, lo, hi);
     // Two ships pass through each other: blocking pinned a ship that dodged toward its partner. game.js
     // marks each ship in its player's color while they overlap, so neither player loses theirs.
-    if (input.fire) ship.buffer = SHOT.buffer;
+    if (input.fire || PU().autoFire(ship, input)) ship.buffer = SHOT.buffer;
     else if (ship.buffer > 0) ship.buffer -= 1;
     if (ship.buffer <= 0 || game.phase === 'results' || game.phase === 'clear') return;
-    const volleys = game.shots.filter((shot) => shot.owner === ship.index).length / (ship.dual ? 2 : 1);
-    if (volleys >= SHOT.perShip) return;
+    // A volley is the ship's shot and its subagents' small shots; the limit counts the ship's own.
+    const volleys = game.shots.filter((shot) => shot.owner === ship.index && !shot.small).length;
+    if (volleys >= PU().shotLimit(ship, SHOT.perShip)) return;
     ship.buffer = 0;
-    const sx = shownX(ship);
-    const xs = ship.dual ? [sx - SHIP.width / 2, sx + SHIP.width / 2] : [sx];
-    xs.forEach((x) => game.shots.push({ x, y: SHIP.y - SHIP.height / 2, owner: ship.index }));
-    ship.shotsFired += xs.length;
-    emit(game, { type: 'shot', player: ship.index, dual: ship.dual });
+    const shots = PU().volley(ship, shownX(ship), SHIP.y - SHIP.height / 2);
+    game.shots.push(...shots);
+    ship.shotsFired += shots.length;
+    emit(game, { type: 'shot', player: ship.index, subs: ship.subs.length });
   }
 
-  /** The box of a ship, or of each half of a dual fighter, at its shown place: [left, right] in x. */
+  /** The box of a ship at its shown place: [[left, right]] in x. */
   function shipHalves(ship) {
     const x = shownX(ship);
-    if (!ship.dual) return [[x - SHIP.hitW / 2, x + SHIP.hitW / 2]];
-    return [[x - SHIP.width / 2 - SHIP.hitW / 2, x - SHIP.width / 2 + SHIP.hitW / 2],
-      [x + SHIP.width / 2 - SHIP.hitW / 2, x + SHIP.width / 2 + SHIP.hitW / 2]];
+    return [[x - SHIP.hitW / 2, x + SHIP.hitW / 2]];
   }
 
-  /** A ship (or one half of a dual fighter) is hit at x, by an enemy of kind `by`, with `cause` 'shot' or 'crash'. */
+  /** A ship is hit at x, by an enemy of kind `by`, with `cause` 'shot' or 'crash'; a shield takes the hit. */
   function hitShip(game, ship, x, by, cause) {
-    if (ship.dual) {
-      // The half that is hit is lost; the other half flies on alone.
-      const leftHit = x < shownX(ship);
-      ship.x += leftHit ? SHIP.width / 2 : -SHIP.width / 2;
-      ship.dual = false;
-      emit(game, { type: 'halfLost', player: ship.index, x: shownX(ship) + (leftHit ? -SHIP.width : SHIP.width), partner: ship.partner, by, cause });
-      ship.partner = -1;
-      return;
-    }
+    if (PU().shieldTakes(game, ship, x, by, cause)) return;
     loseShip(game, ship, 'hit', by, cause);
   }
 
@@ -830,18 +823,15 @@
       if (ship) ship.challengeHits += 1;
     }
     emit(game, { type: 'kill', id: enemy.id, kind: enemy.kind, x: enemy.x, y: enemy.y, points, diving, player: ship ? ship.index : -1 });
-    // A captor with a captive: shot while it dives, the captive is free; shot in the formation, the captive flies off.
-    if (game.captive && game.captive.captor === enemy.id) {
+    // A captor with a captive, destroyed anywhere (diving or in the formation): the captive is free and
+    // flies home to its owner (stepCaptive).
+    if (game.captive && game.captive.captor === enemy.id && game.captive.state !== 'freed') {
       const captive = game.captive;
-      if (diving && ship && ship.state === 'alive' && !ship.dual) {
-        captive.state = 'freed';
-        captive.rescuer = ship.index;
-        emit(game, { type: 'freed', player: ship.index, owner: captive.owner });
-      } else {
-        captive.state = 'leaving';
-        emit(game, { type: 'captiveLeaves', owner: captive.owner });
-      }
+      captive.state = 'freed';
+      captive.rescuer = ship ? ship.index : captive.owner;
+      emit(game, { type: 'freed', player: captive.rescuer, owner: captive.owner, x: captive.x, y: captive.y });
     }
+    PU().onKill(game, enemy.x, enemy.y);
   }
 
   /** Move the shots and test what they hit. */
@@ -849,31 +839,21 @@
     for (const shot of game.shots) {
       const y0 = shot.y;
       shot.y -= SHOT.speed * DT;
+      PU().steerShot(game, shot);
       const ship = game.ships[shot.owner];
-      // The captive is hit first when it is in the way: it is destroyed.
-      const captive = game.captive;
-      if (captive && (captive.state === 'held' || captive.state === 'pulled') && Math.abs(shot.x - captive.x) <= SHIP.hitW / 2 + 1
-          && captive.y + SHIP.hitH / 2 >= shot.y && captive.y - SHIP.hitH / 2 <= y0) {
-        shot.gone = true;
-        if (captive.state === 'pulled') {
-          // Released from a beam that is still pulling: the captor goes home with nothing.
-          const captor = game.enemies.find((enemy) => enemy.id === captive.captor);
-          if (captor) { captor.beam = null; captor.state = 'return'; }
-        }
-        game.captive = null;
-        emit(game, { type: 'captiveLost', owner: captive.owner, x: captive.x, y: captive.y, player: shot.owner });
-        continue;
-      }
+      // The player's shots pass through a captive ship: only its captor can be hit.
       for (const enemy of game.enemies) {
-        if (enemy.gone) continue;
+        if (enemy.gone || (shot.hitIds && shot.hitIds.includes(enemy.id))) continue;
         const kind = KINDS[enemy.kind];
         if (Math.abs(shot.x - enemy.x) <= kind.w / 2 + 1 && enemy.y + kind.h / 2 >= shot.y && enemy.y - kind.h / 2 <= y0) {
-          shot.gone = true;
           hitEnemy(game, enemy, ship);
+          // A SPEC shot goes on through everything in its path, each enemy hit once.
+          if (shot.pierce) { shot.hitIds.push(enemy.id); continue; }
+          shot.gone = true;
           break;
         }
       }
-      if (shot.y < -8) shot.gone = true;
+      if (shot.y < -8 || shot.x < FIELD.left - 4 || shot.x > FIELD.right + 4) shot.gone = true;
     }
     game.shots = game.shots.filter((shot) => !shot.gone);
     game.enemies = game.enemies.filter((enemy) => !enemy.gone);
@@ -882,10 +862,14 @@
       shot.x += shot.vx * DT;
       shot.y += shot.vy * DT;
       const ship = shipAt(game, shot.x, shot.y, 1, 2);
+      const sub = ship ? null : PU().subAt(game, shot.x, shot.y, 1, 2);
       if (ship) {
         shot.gone = true;
         // The spawn grace stops every shot, also one that was already flying when the ship came in.
         if (!(ship.safe > 0)) hitShip(game, ship, shot.x, shot.kind, 'shot');
+      } else if (sub) {
+        shot.gone = true;
+        if (!(sub[0].safe > 0)) PU().loseSub(game, sub[0], sub[1], shot.kind, 'shot');
       }
       if (shot.y > FIELD.height + 6) shot.gone = true;
     }
@@ -900,6 +884,13 @@
         const x = enemy.x;
         killEnemy(game, enemy, ship);
         hitShip(game, ship, x, enemy.kind, 'crash');
+        continue;
+      }
+      // A diver that meets a subagent: both are lost.
+      const sub = enemy.state !== 'form' && !enemy.gone ? PU().subAt(game, enemy.x, enemy.y, kind.w / 2 - 1, kind.h / 2 - 1) : null;
+      if (sub && !(sub[0].safe > 0)) {
+        killEnemy(game, enemy, sub[0]);
+        PU().loseSub(game, sub[0], sub[1], enemy.kind, 'crash');
       }
     }
     game.enemies = game.enemies.filter((enemy) => !enemy.gone);
@@ -916,26 +907,32 @@
       return;
     }
     if (captive.state !== 'freed') return;
-    const ship = game.ships[captive.rescuer];
-    if (!ship || ship.state !== 'alive' || ship.dual) { captive.state = 'leaving'; return; }
-    // It docks beside its rescuer, on the side with room.
-    const side = ship.x + SHIP.width <= FIELD.right - SHIP.width / 2 ? 1 : -1;
-    const tx = ship.x + side * SHIP.width;
+    // A freed ship always flies home to its owner. With its owner's ship alive it docks there and turns
+    // into the pair of subagents; when the owner already has both, or has no ship in play (waiting for
+    // the next one, or out), it goes back to the owner's reserve: a ship of a player who was out brings
+    // that player back in.
+    const owner = game.ships[captive.owner];
+    const alive = owner.state === 'alive';
+    const tx = alive ? shownX(owner) : startX(owner.index, game.ships.filter((s) => s.playing).length);
     const dx = tx - captive.x;
     const dy = SHIP.y - captive.y;
     const d = Math.hypot(dx, dy);
     const step = 90 * DT;
-    if (d <= step + 1) {
-      ship.dual = true;
-      ship.partner = captive.owner;
-      ship.x += (side * SHIP.width) / 2;
-      ship.partnerSide = side;
-      game.captive = null;
-      emit(game, { type: 'dual', player: ship.index, owner: captive.owner });
+    if (d > step + 1) {
+      captive.x += (dx / d) * step;
+      captive.y += (dy / d) * step;
       return;
     }
-    captive.x += (dx / d) * step;
-    captive.y += (dy / d) * step;
+    game.captive = null;
+    if (alive && owner.subs.length < 2) {
+      PU().addSubagents(owner, captive.x, captive.y);
+      emit(game, { type: 'subagents', player: owner.index, from: 'freed', x: captive.x });
+      return;
+    }
+    const wasOut = owner.state === 'out';
+    owner.reserve += 1;
+    if (wasOut) { owner.state = 'waiting'; owner.respawn = 0; owner.reserve -= 1; }
+    emit(game, { type: 'shipBack', player: owner.index, back: wasOut, x: captive.x });
   }
 
   // ------------------------------------------------------------- the step
@@ -976,6 +973,8 @@
     if (game.phase === 'over') return game.events;
     game.ships.forEach((ship, i) => stepShip(game, ship, inputs[i] || {}));
     spreadShips(game);
+    PU().stepSubs(game);
+    PU().stepPowers(game);
     if (game.phase === 'intro') {
       if (game.phaseTime >= PHASE_SECONDS.intro) { game.phase = 'play'; game.phaseTime = 0; }
     } else if (game.phase === 'play') {
@@ -995,6 +994,7 @@
     stepEnemies(game);
     stepShots(game);
     stepCaptive(game);
+    PU().stepCapsule(game);
     const playing = game.ships.filter((ship) => ship.playing);
     if (playing.every((ship) => ship.state === 'out')) {
       game.outTime = (game.outTime || 0) + DT;
@@ -1028,6 +1028,6 @@
 
   Object.assign(BB, {
     DT, FIELD, SHIP, SHOT, LEVEL, CURVE, FAIR, STAGE_ONE, STAGE_TWO, STAGE_FOUR, TWO_PLAYERS_RAMP, stageLevel, difficulty, ENTRY_VARIANTS, KINDS, FORMATION, BEAM, CAPTIVE_OFFSET, EXTRA_LIVES, CHALLENGE, BOSS_ESCORT_SCORES, PHASE_SECONDS,
-    SPREAD, SPREAD_EASE, shownX, seeded, isChallenge, createGame, step, stats, beamReach, slotPos, startDive, DIVING,
+    SPREAD, SPREAD_EASE, shownX, CAPTIVE_TRAIL, seeded, isChallenge, createGame, step, stats, beamReach, slotPos, startDive, DIVING,
   });
 })();

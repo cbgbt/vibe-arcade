@@ -1,8 +1,9 @@
 // Bug Bash: a fixed shooter. Ghosty (Player 1) and Kiro in black (Player 2) move
 // left and right along the bottom and fire up at the bugs of a sprint: they
 // fly in, settle in a formation, then dive and shoot. A hallucination can
-// hijack a ship with its beam; shoot it while it dives and the ship comes
-// back as a subagent that fights beside you. Every fourth sprint, from the
+// capture a ship with its beam; shoot it and the ship comes back as two
+// small subagents that fight beside you. Capsules bring power-ups
+// (powerups.js). Every fourth sprint, from the
 // third, is a hackathon: the bugs fly through and do not shoot.
 //
 // rules.js moves the world and tells the events of each step; bot.js plays
@@ -14,6 +15,7 @@ const FX = BugBash.EFFECTS;
 const WORLDS = BugBash.WORLDS;
 const RULES = BugBash;
 const CONTROLS = BugBash.controls;
+const PU = BugBash.POWERUPS;
 const { FIELD, SHIP } = RULES;
 const PLAYER_COLORS = [Kit.playerColor(1), Kit.playerColor(2)];
 const SHOT_PITCH = [0, 3];          // Semitones: Player 2's shots are a little higher, to tell them apart.
@@ -69,6 +71,10 @@ let idleFire = [0, 0];        // Seconds since each player fired, counted while 
 const extraFire = CONTROLS.extraFire();   // The fire keys the kit does not bind as fire (controls.js EXTRA_FIRE).
 let keyChoice = null;         // 'solo' or 'pair': a keyboard fire key pressed since the last step.
 let pairTime = null;          // Seconds on the 2-player key screen, or null when it is not shown.
+// ?show=powerups: a preview to try each power-up on a live field. < and > (the , and . keys) choose one and
+// drop its capsule over the ship; moving and firing work as in play. Never in normal play or the demo.
+const PU_PREVIEW = !Kit.attract && params.get('show') === 'powerups';
+let puIndex = -1;
 
 // On a computer with no gamepad in use, show keys from the first frame, not
 // the cabinet's panel. In the kiosk the menu knows what was used last.
@@ -118,6 +124,7 @@ ART.SHIPS.forEach((ship, index) => {
   shipArt[index].slice = bake(ship.rows, { ...silhouette(ship.rows, '#a36bff'), E: '#7af2ff' });
   shipArt[index].pink = bake(ship.rows, { ...silhouette(ship.rows, '#ff8fd0'), E: '#a36bff' });   // The hallucination's colors.
 });
+const puLook = PU.createLook(ctx, bake, PLAYER_COLORS);   // Subagents, capsules, shields, timers (powerups.js).
 const bugArt = Object.fromEntries(Object.entries(ART.BUGS).map(([kind, bug]) => [kind, {
   frames: bug.frames.map((rows) => bake(rows, bug.palette)),
   hurt: bug.hurt ? bug.frames.map((rows) => bake(rows, bug.hurt)) : null,
@@ -182,6 +189,7 @@ function enterReady() {
   look.clear();
   world.clear();
   Kit.music.play('lobby');
+  if (PU_PREVIEW) startGame([true, false]);
 }
 
 /** Start a game for each `true` in `playing`. */
@@ -189,7 +197,7 @@ function startGame(playing) {
   const seed = Math.floor(Math.random() * 2 ** 31);
   // ?stage=N starts at sprint N, to try a later sprint or the hackathon (stage 3) at once.
   const first = Kit.attract ? 1 : Math.max(1, Math.min(99, Math.floor(Number(params.get('stage'))) || 1));
-  game = RULES.createGame({ players: playing, rng: RULES.seeded(seed), stage: first });
+  game = RULES.createGame({ players: playing, rng: RULES.seeded(seed), dropRng: RULES.seeded(seed + 7), stage: first });
   botRngs = playing.map((_, i) => RULES.seeded(seed + 101 + i));
   mode = 'play';
   modeTime = 0;
@@ -200,7 +208,34 @@ function startGame(playing) {
   look.clear();
   world.clear();
   fx.clear();
+  if (PU_PREVIEW) {
+    game.noDrops = true;
+    game.ships[0].reserve = 3;   // Topped up at each loss (onEvents): the preview never ends.
+  }
   onEvents(game.events);
+}
+
+/** The preview: choose the next power-up (`step` -1 or 1) and drop its capsule over the ship. */
+function puChoose(step) {
+  const order = PU.ORDER;
+  puIndex = (puIndex + step + order.length) % order.length;
+  const ship = game.ships[0];
+  game.capsule = { x: RULES.shownX(ship), y: 136, kind: order[puIndex] };
+  Kit.feel.mark(game.capsule);
+}
+
+/** The preview's words, in the right side panel: how to choose, and the chosen one's name and effect. */
+function drawPuPreview() {
+  if (!PU_PREVIEW || mode !== 'play') return;
+  const left = FIELD.right + 1;
+  const cx = left + 30;
+  Kit.text(ctx, 'TRY', cx, 50, { color: QUIET_TEXT, align: 'center' });
+  Kit.text(ctx, '<  >', cx, 59, { color: TEXT_LIGHT, align: 'center' });
+  if (puIndex < 0) return;
+  const kind = PU.KINDS[PU.ORDER[puIndex]];
+  ctx.drawImage(puLook.icons[PU.ORDER[puIndex]], cx - 2, 72);
+  Kit.text(ctx, kind.name, cx, 82, { color: kind.color, align: 'center', shadow: '#000' });
+  NOTES.lines(kind.line).forEach((line, i) => Kit.text(ctx, line, cx, 94 + i * 8, { color: TEXT_LIGHT, align: 'center', shadow: '#000' }));
 }
 
 /** All players are out: show the results and play the end song. */
@@ -324,9 +359,14 @@ function onEvents(events) {
       Kit.sound.play('captured');
       look.captured(event.player, event.x, SHIP.y);
       world.start('boss', { soft: worldSoft(), capture: true });
-      // A player whose last ship was taken is out: the panel says BUILD FAILED, and no tip, as no ship is left to shoot.
-      if (!event.out) panelNote(event.player, 'CONTEXT HIJACKED', ALARM, { slot: 'p' + event.player, priority: NOTE.capture });
+      // CAPTURED, not lost: the ship is held, and the player can get it back.
+      captiveSince = clock;
+      // A player whose last ship was taken is out: the panel says BUILD FAILED, and no tip, as that player has
+      // no ship left to shoot with (in two players the other one can still free it, and brings the player back).
+      if (!event.out) panelNote(event.player, 'CAPTURED', ALARM, { slot: 'p' + event.player, priority: NOTE.capture });
       sayCause(event.player, 'boss', event.x, 'BY');   // Only a hallucination's beam takes a ship.
+      // In the field the captive's own label says CAPTURED (drawCaptive): no enemy name over it there.
+      labels = labels.filter((item) => !(item.player === event.player && item.x === event.x));
       if (!event.out) captureTip(event.player);
     } else if (type === 'shipLost' && event.why === 'hit') {
       stop.start(Kit.feel.FEEL.hitstop.heavy);
@@ -341,32 +381,48 @@ function onEvents(events) {
     } else if (type === 'playerOut' && game.ships.filter((ship) => ship.playing).length > 1) {
       // The player's side panel shows BUILD FAILED from now on: no message across the fight.
       banners = banners.filter((item) => item.panel !== event.player);
-    } else if (type === 'halfLost') {
-      stop.start(Kit.feel.FEEL.hitstop.medium);
+    } else if (type === 'subLost') {
+      // A small loss: a small shake, the hit's own sound, sparks in the player's color, and the cause.
+      stop.start(Kit.feel.FEEL.hitstop.light);
       fx.shake(FX.LIMITS.shake.half);
       Kit.sound.play('lost' + attacker(event));
-      world.start(attacker(event), { soft: true });   // The other half flies on.
-      look.hit(attacker(event), event.player, event.x, SHIP.y, { away: event.x < RULES.shownX(game.ships[event.player]) ? -1 : 1, ship: event.partner });
+      world.start(attacker(event), { soft: true });   // The ship and its other subagent fly on.
+      burst(event.x, event.y, [PLAYER_COLORS[event.player], ...SHIP_BURST], 6, 50, 0.35);
       sayCause(event.player, attacker(event), event.x);
-      // The news of the dock is out of date now: the panel says only that the extra ship is gone, and that
-      // the player flies on.
-      banners = banners.filter((item) => !(item.panel === event.player && item.slot === 'free'));
       panelNote(event.player, 'SUBAGENT LOST', QUIET_TEXT, { slot: 'p' + event.player, priority: NOTE.lost });
-      panelNote(event.player, 'YOU FLY ON', PLAYER_COLORS[event.player], { slot: 'on' + event.player, priority: NOTE.lost });
     } else if (type === 'freed') {
       Kit.sound.play('freed');
-      panelNote(event.player, 'CONTEXT RESTORED', GOOD, { slot: 'free', priority: NOTE.news });
-    } else if (type === 'dual') {
+      banners = banners.filter((item) => !(item.panel === event.owner && ['tip', 'tip2', 'p' + event.owner].includes(item.slot)));
+      panelNote(event.owner, 'SHIP FREED', GOOD, { slot: 'free', priority: NOTE.news });
+    } else if (type === 'subagents') {
       Kit.sound.play('dual');
-      panelNote(event.player, 'SUBAGENT ONLINE', GOOD, { slot: 'free', priority: NOTE.news });
-    } else if (type === 'captiveLost' || type === 'captiveLeaves') {
-      Kit.sound.play('captivelost');
-      if (type === 'captiveLost') burst(event.x, event.y, ['#ff3b5c', '#ff8fa3'], 12, 60);
-      panelNote(event.player >= 0 ? event.player : event.owner, 'CONTEXT LOST', QUIET_TEXT, { slot: 'free', priority: NOTE.minor });
+      burst(event.x, SHIP.y, [PLAYER_COLORS[event.player], GOOD], 10, 40, 0.4);
+      panelNote(event.player, event.from === 'freed' ? 'NOW 2 SUBAGENTS' : 'SUBAGENTS', GOOD, { slot: 'free', priority: NOTE.news });
+    } else if (type === 'shipBack') {
+      Kit.sound.play('extra');
+      panelNote(event.player, event.back ? 'BACK IN!' : 'SHIP BACK +1', GOOD, { slot: 'free', priority: NOTE.news });
+    } else if (type === 'pickup') {
+      const kind = PU.KINDS[event.kind];
+      Kit.sound.play('pickup');
+      burst(event.x, SHIP.y - 6, [kind.color], 8, 40, 0.35);
+      if (event.kind === 'undo') event.cleared.forEach(([x, y]) => burst(x, y, [kind.color], 3, 25, 0.25));
+      // The name and what it does, in the player's side panel, never across the fight.
+      panelNote(event.player, kind.name, kind.color, { slot: 'pu' + event.player, priority: NOTE.news, seconds: 3 });
+      panelNote(event.player, kind.line, TEXT_LIGHT, { slot: 'pl' + event.player, priority: NOTE.news, seconds: 3 });
+    } else if (type === 'powerEnd') {
+      Kit.sound.play('expire');
+      panelNote(event.player, `${PU.KINDS[event.kind].name} OFF`, QUIET_TEXT, { slot: 'pu' + event.player, priority: NOTE.minor, seconds: 1.5 });
+    } else if (type === 'shieldHit') {
+      stop.start(Kit.feel.FEEL.hitstop.light);
+      Kit.sound.play('shieldhit');
+      burst(event.x, SHIP.y, [PU.KINDS.guardrail.color, '#ffffff'], 8, 50, 0.3);
+      sayCause(event.player, attacker(event), event.x, 'BLOCKED');
+      panelNote(event.player, 'SHIELD USED', QUIET_TEXT, { slot: 'p' + event.player, priority: NOTE.lost });
     } else if (type === 'extraLife') {
       Kit.sound.play('extra');
       fx.pop('+1 SHIP', RULES.shownX(game.ships[event.player]), SHIP.y - 20, PLAYER_COLORS[event.player]);
     } else if (type === 'respawn') {
+      if (PU_PREVIEW) game.ships[event.player].reserve = 3;
       look.respawn(event.player);
       labels = labels.filter((item) => item.player !== event.player);   // Gone before the next ship is in.
       Kit.sound.play('respawn');
@@ -388,7 +444,7 @@ function onEvents(events) {
 /** The input of each player for this step: from the panel, or from the bot in a demo. */
 function inputsOf(extra) {
   if (Kit.attract) return game.ships.map((ship, i) => (ship.playing ? RULES.bot(game, i, botRngs[i]) : { x: 0, fire: false }));
-  return CONTROLS.shipInputs(Kit.inputs, game.ships.map((ship) => ship.playing), extra);
+  return CONTROLS.shipInputs(Kit.inputs, game.ships.map((ship) => ship.playing), extra, extraFire.heldBy());
 }
 
 /** Mark every moving thing before the step, for smooth drawing. */
@@ -398,6 +454,8 @@ function markAll() {
   game.shots.forEach((shot) => Kit.feel.mark(shot));
   game.enemyShots.forEach((shot) => Kit.feel.mark(shot));
   if (game.captive) Kit.feel.mark(game.captive);
+  if (game.capsule) Kit.feel.mark(game.capsule);
+  game.ships.forEach((ship) => ship.subs.forEach((sub) => Kit.feel.mark(sub)));
 }
 
 /** After the step: a thing that jumped (an enemy back in at the top, a new ship) draws at its new place. */
@@ -580,15 +638,39 @@ function drawEnemies(alpha, onlyDivers = false) {
   }
 }
 
+let captiveSince = -99;   // The clock at the last capture: the label says CAPTURED first, then whose ship it is.
+
+/**
+ * The captive: the player's own ship, upright in its own colors, in a blinking cage, with a label: CAPTURED
+ * at first, then YOUR SHIP (P1 SHIP or P2 SHIP with two players). A freed ship flies home with no cage.
+ */
 function drawCaptive(alpha) {
   const captive = game.captive;
   if (!captive) return;
-  const x = Kit.feel.drawX(captive, alpha);
-  const y = Kit.feel.drawY(captive, alpha);
-  const art = shipArt[captive.owner];
-  const spinning = captive.state === 'pulled' || captive.state === 'freed';
-  const angle = spinning ? (captive.spin * 180) / Math.PI : captive.state === 'held' ? 180 : 0;
-  drawTurned(captive.state === 'freed' ? art.normal : art.hijacked, x, y, angle);
+  const x = Math.round(Kit.feel.drawX(captive, alpha));
+  const y = Math.round(Kit.feel.drawY(captive, alpha));
+  drawTurned(shipArt[captive.owner].normal, x, y, 0);
+  const color = PLAYER_COLORS[captive.owner];
+  if (captive.state === 'freed') {
+    const w = Kit.textWidth('FREED');
+    Kit.text(ctx, 'FREED', Kit.feel.clamp(x < FIELD.center ? x + 10 : x - 10 - w, FIELD.left + 2, FIELD.right - 2 - w), y - 3, { color: GOOD, shadow: '#000' });
+    return;
+  }
+  // The cage: a frame and three bars, in the player's color, that keep off the face.
+  ctx.fillStyle = color;
+  ctx.fillRect(x - 9, y - 10, 19, 1);
+  ctx.fillRect(x - 9, y + 9, 19, 1);
+  for (const bx of [-9, -5, 5, 9]) ctx.fillRect(x + bx, y - 10, 1, 20);
+  const text = clock - captiveSince < 1.5 ? 'CAPTURED' : playerName(captive.owner) ? `P${captive.owner + 1} SHIP` : 'YOUR SHIP';
+  // Beside the cage, on the side toward the middle, so it stays in the field and above the formation.
+  const w = Kit.textWidth(text);
+  const left = x < FIELD.center ? x + 12 : x - 12 - w;
+  Kit.text(ctx, text, Kit.feel.clamp(left, FIELD.left + 2, FIELD.right - 2 - w), y - 9, { color: text === 'CAPTURED' ? ALARM : color, shadow: '#000' });
+}
+
+/** The capsule, falling. */
+function drawCapsule(alpha) {
+  if (game.capsule) puLook.drawCapsule(game.capsule.kind, Kit.feel.drawX(game.capsule, alpha), Kit.feel.drawY(game.capsule, alpha), clock);
 }
 
 // A ship in its spawn grace (no shot, crash or capture can take it) blinks gently: 2 times a second, between
@@ -600,12 +682,11 @@ const graceDim = (ship) => ship.safe > 0 && Math.ceil(ship.safe * GRACE_BLINK.pe
 function drawShips(alpha) {
   const pair = game.ships.filter((ship) => ship.state === 'alive');
   const stacked = pair.length === 2 && overlapping(pair[0], pair[1], alpha);
-  const singles = stacked && !pair.some((ship) => ship.dual);
+  const singles = stacked;
   // Two single ships on top of each other: the one in its spawn grace goes on top (else Player 2), drawn
   // see-through, so the one under it shows; the ring of the one under it is drawn last, over both.
   const top = singles ? (pair.find((ship) => ship.safe > 0 && !pair.every((other) => other.safe > 0)) || pair[1]) : null;
-  // A double ship is drawn first, so a single ship over it shows whole.
-  const order = [...game.ships].sort((a, b) => Number(b.dual) - Number(a.dual) || Number(a === top) - Number(b === top));
+  const order = [...game.ships].sort((a, b) => Number(a === top) - Number(b === top));
   for (const ship of order) {
     if (ship.state !== 'alive') continue;
     ctx.globalAlpha = (graceDim(ship) ? GRACE_BLINK.dim : 1) * (ship === top ? OVERLAP_ALPHA : 1);
@@ -616,12 +697,8 @@ function drawShips(alpha) {
   // While two ships overlap, each gets a ring in its player's color and a mark of that color above it.
   for (const ship of [...pair].sort((a, b) => Number(b === top) - Number(a === top))) {
     const x = shipDrawX(ship, alpha);
-    const xs = ship.dual ? [x - SHIP.width / 2 * ship.partnerSide, x + SHIP.width / 2 * ship.partnerSide] : [x];
-    xs.forEach((cx, i) => {
-      const owner = ship.dual && i === 1 ? ship.partner : ship.index;
-      const image = shipArt[owner].ring;
-      ctx.drawImage(image, Math.round(cx) - Math.floor(image.width / 2), SHIP.y - Math.floor(image.height / 2));
-    });
+    const image = shipArt[ship.index].ring;
+    ctx.drawImage(image, Math.round(x) - Math.floor(image.width / 2), SHIP.y - Math.floor(image.height / 2));
   }
   // The marks never cover each other: closer than MARK_GAP, they stand side by side, left to right as the
   // ships stand (Player 1 left when they are at the same place).
@@ -648,8 +725,7 @@ const OVERLAP_ALPHA = 0.6;
 
 /** True when the sprites of two ships (or double ships) overlap on the bottom row. */
 function overlapping(a, b, alpha) {
-  const half = (ship) => (ship.dual ? SHIP.width : SHIP.width / 2);
-  return Math.abs(shipDrawX(a, alpha) - shipDrawX(b, alpha)) < half(a) + half(b);
+  return Math.abs(shipDrawX(a, alpha) - shipDrawX(b, alpha)) < SHIP.width;
 }
 
 /**
@@ -663,19 +739,20 @@ function shipDrawX(ship, alpha) {
 
 function drawShip(ship, alpha) {
   const x = shipDrawX(ship, alpha);
-  if (ship.dual) {
-    drawTurned(shipArt[ship.index].normal, x - SHIP.width / 2 * ship.partnerSide, SHIP.y, 0);
-    drawTurned(shipArt[ship.partner].normal, x + SHIP.width / 2 * ship.partnerSide, SHIP.y, 0);
-  } else {
-    drawTurned(shipArt[ship.index].normal, x, SHIP.y, 0);
-  }
+  drawTurned(shipArt[ship.index].normal, x, SHIP.y, 0);
+  puLook.drawSubs(ship, (sub) => Kit.feel.drawX(sub, alpha));
+  if (ship.shield) puLook.drawShield(x, SHIP.y, clock);
+  puLook.drawTimer(ship, x, clock);
 }
 
 function drawShots(alpha) {
   for (const shot of game.shots) {
     const x = Math.round(Kit.feel.drawX(shot, alpha));
     const y = Math.round(Kit.feel.drawY(shot, alpha));
-    ctx.fillStyle = PLAYER_COLORS[shot.owner];
+    // A subagent's shot is smaller; a shot with a power-up has that power-up's color.
+    const kind = shot.steer ? 'steering' : shot.pierce ? 'spec' : null;
+    ctx.fillStyle = kind ? PU.KINDS[kind].color : PLAYER_COLORS[shot.owner];
+    if (shot.small) { ctx.fillRect(x, y, 1, 4); continue; }
     ctx.fillRect(x - 1, y, 1, 5);
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(x, y - 1, 1, 6);
@@ -705,8 +782,10 @@ function shipBoxes(alpha) {
   const boxes = [];
   for (const ship of game.ships) {
     if (ship.state !== 'alive') continue;
-    const w = ship.dual ? SHIP.width * 2 : SHIP.width;
-    boxes.push([Math.round(shipDrawX(ship, alpha) - w / 2), SHIP.y - 9, w, 17]);
+    const x = shipDrawX(ship, alpha);
+    const left = ship.subs.some((sub) => sub.side < 0) ? PU.SUB.gap + 4 : SHIP.width / 2;
+    const right = ship.subs.some((sub) => sub.side > 0) ? PU.SUB.gap + 4 : SHIP.width / 2;
+    boxes.push([Math.round(x - left), SHIP.y - 9, Math.round(left + right), 17]);
   }
   return boxes;
 }
@@ -735,6 +814,7 @@ function drawPanel(ship, left) {
     const icons = Math.min(ship.reserve, 3);
     for (let i = 0; i < icons; i++) ctx.drawImage(shipArt[ship.index].icon, center - icons * 8 + 1 + i * 16, 48, 14, 17);
     if (ship.reserve > 3) Kit.text(ctx, `+${ship.reserve - 3}`, center, 68, { color: QUIET_TEXT, align: 'center' });
+    puLook.drawHeld(ship, left, ship.reserve > 3 ? 76 : 69);
   }
 }
 
@@ -892,14 +972,11 @@ function controlsLine(y, who, color, label) {
 
 /** At a capture: say, in plain words, how to get the ship back. */
 function captureTip(player) {
-  // In the side panel of the player whose ship was taken, under CONTEXT HIJACKED and BY with the
-  // hallucination's sprite: never across the fight. SHOOT shows the hallucination's sprite too, so the tip
-  // names the enemy that holds the ship, not the ship ("SHOOT ITS BUG" read as the player's own ship).
-  panelNote(player, 'SHOOT', TEXT_LIGHT, { slot: 'tip', seconds: TIP_SECONDS, priority: NOTE.capture, icon: 'boss', height: 11 });
-  panelNote(player, 'AS IT DIVES', TEXT_LIGHT, { slot: 'tip2', seconds: TIP_SECONDS, priority: NOTE.capture });
-  // A reader did not know whether to shoot the pink ship. It shows once CONTEXT HIJACKED makes room.
-  // (NOT YOUR SHIP read as "that pink thing is a fake".)
-  panelNote(player, 'DO NOT HIT YOUR SHIP', ALARM, { slot: 'tip3', seconds: TIP_SECONDS, priority: NOTE.news });
+  // In the side panel of the player whose ship was taken, under CAPTURED and BY with the hallucination's
+  // sprite: never across the fight. One instruction is enough: shots pass through the ship, so any shot at
+  // its captor, diving or in the formation, frees it.
+  panelNote(player, 'SHOOT', TEXT_LIGHT, { slot: 'tip', seconds: TIP_SECONDS * 2, priority: NOTE.capture, icon: 'boss', height: 11 });
+  panelNote(player, 'TO FREE YOUR SHIP', TEXT_LIGHT, { slot: 'tip2', seconds: TIP_SECONDS * 2, priority: NOTE.capture });
 }
 
 /** In the first seconds, the move and fire keys beside each ship, until its player has used both. */
@@ -917,7 +994,7 @@ function drawFirstHints(alpha) {
     const who = solo ? 'solo' : i;
     const color = PLAYER_COLORS[i];
     const x = Math.round(shipDrawX(ship, alpha));
-    const half = ship.dual ? SHIP.width : SHIP.width / 2;
+    const half = SHIP.width / 2 + (ship.subs.length ? PU.SUB.gap - 3 : 0);
     if (!onKeyboard()) {
       Kit.control(ctx, Kit.feel.clamp(x, FIELD.left + 14, FIELD.right - 14), SHIP.y - 28,
         { stick: done.moved ? undefined : 'lr', buttons: done.fired ? [] : [Kit.BUTTON.main], player: i + 1, align: 'center', scale: 1 });
@@ -1059,6 +1136,7 @@ function draw(alpha) {
       drawBehind(alpha);
       drawEffects(alpha);
       drawEnemies(alpha);
+      drawCapsule(alpha);
       drawCaptive(alpha);
       drawShips(alpha);
       drawShots(alpha);
@@ -1069,6 +1147,7 @@ function draw(alpha) {
     drawKeyStrip();
     drawBanners();
     drawFirstHints(alpha);
+    drawPuPreview();
     if (mode !== 'ready') drawLabelsInField();
     if (mode === 'play') drawOnTop(alpha);   // No text hides an attack.
     if (mode === 'over') drawOver();
@@ -1086,8 +1165,9 @@ function draw(alpha) {
 const UNDISTORTED = [
   (alpha) => drawBehind(alpha),            // Trails of divers and beams.
   (alpha) => drawEnemies(alpha, true),     // Divers.
+  (alpha) => drawCapsule(alpha),           // A falling power-up capsule (powerups.js).
   (alpha) => drawCaptive(alpha),
-  (alpha) => drawShips(alpha),
+  (alpha) => drawShips(alpha),             // With their subagents, shields and timers (powerups.js).
   (alpha) => drawShots(alpha),             // Enemy shots last: always on top.
 ];
 function drawUndistorted(alpha) {
@@ -1267,6 +1347,11 @@ addEventListener('keydown', (event) => {
   const key = ArcadeKeys.binding(event.code);
   if (key?.button === Kit.BUTTON.main && CONTROLS.fireKeyName(event.code)) fireKey[key.player - 1] = CONTROLS.fireKeyName(event.code);
   if (Kit.attract || event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
+  // , and . (the keys under < and >): every arrow, A, D, W and the fire keys move or fire.
+  if (PU_PREVIEW && mode === 'play' && ['Comma', 'Period'].includes(event.code)) {
+    puChoose(event.code === 'Comma' ? -1 : 1);
+    return;
+  }
   keyChoice = CONTROLS.startChoice(event.code) || keyChoice;
   // Back from the 2-player key screen, for a wrong pick. (Escape is the kiosk's: it closes the game.)
   if (mode === 'ready' && pairTime !== null && CONTROLS.BACK_CODES.includes(event.code)) {

@@ -54,6 +54,12 @@
         return player;
       },
       up(code) { held.delete(code); },
+      /** For each player, true while one of its extra fire keys is held down (AUTOPILOT's held fire). */
+      heldBy() {
+        const out = [false, false];
+        for (const code of held) out[EXTRA_FIRE[code]] = true;
+        return out;
+      },
       clear() { held.clear(); pressed = [false, false]; },
       take() {
         const out = pressed;
@@ -85,20 +91,23 @@
   /**
    * The move and fire of each ship for one step. `inputs` are Kit.inputs
    * (x, mainPressed, pad); `playing` has a boolean for each player; `extra`
-   * is extraFire().take().
+   * is extraFire().take(), `extraHeld` extraFire().heldBy(). `hold` is set
+   * while fire is held down (AUTOPILOT fires on its own beat while it is).
    * In a 1-player game the other player's input also drives the ship, unless
    * a gamepad (the cabinet's other panel) is on that slot: a panel drives only
    * its own ship.
    */
-  function shipInputs(inputs, playing, extra = [false, false]) {
+  function shipInputs(inputs, playing, extra = [false, false], extraHeld = [false, false]) {
     const solo = playing.filter(Boolean).length === 1;
     return playing.map((isIn, i) => {
       if (!isIn) return { x: 0, fire: false };
       const own = inputs[i];
       const other = inputs[1 - i];
       const fire = own.mainPressed || extra[i];
-      if (!solo || !other || other.pad) return { x: own.x, fire };
-      return { x: own.x || other.x, fire: fire || other.mainPressed || extra[1 - i] };
+      const holdOwn = Boolean(own.main || extraHeld[i]);
+      const hold = (held) => (held ? { hold: true } : {});
+      if (!solo || !other || other.pad) return { x: own.x, fire, ...hold(holdOwn) };
+      return { x: own.x || other.x, fire: fire || other.mainPressed || extra[1 - i], ...hold(holdOwn || other.main || extraHeld[1 - i]) };
     });
   }
 

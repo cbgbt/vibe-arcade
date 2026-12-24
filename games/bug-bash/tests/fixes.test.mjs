@@ -53,14 +53,14 @@ function run(game, seconds) {
   return events;
 }
 
-test('1. a full panel keeps CONTEXT HIJACKED and the whole tip; older, less important notes give way', () => {
+test('1. a full panel keeps CAPTURED and the whole tip; older, less important notes give way', () => {
   const NOTES = loadNotes();
   const notes = panelNotes();
   const priority = Object.fromEntries(notes.map(([text, p]) => [text, NOTES.PRIORITY[p] ?? 0]));
   const capture = notes.filter(([, p]) => p === 'capture').map(([text]) => text);
-  assert.ok(capture.includes('CONTEXT HIJACKED') && capture.includes('SHOOT') && capture.includes('AS IT DIVES'), capture.join(' / '));
+  assert.ok(capture.includes('CAPTURED') && capture.includes('SHOOT') && capture.includes('TO FREE YOUR SHIP'), capture.join(' / '));
   // The tester's case: CONTEXT LOST in the panel, then a capture; and the worst case, every other note first.
-  for (const before of [['CONTEXT LOST'], notes.map(([text]) => text).filter((text) => !capture.includes(text))]) {
+  for (const before of [['SUBAGENT LOST'], notes.map(([text]) => text).filter((text) => !capture.includes(text))]) {
     const queue = [...before, ...capture].map((text) => ({ text, priority: priority[text] }));
     const shown = NOTES.layout(queue).map((item) => item.note.text);
     for (const text of capture) assert.ok(shown.includes(text), `${text} is shown after ${before.join(', ')}`);
@@ -102,8 +102,8 @@ test('3. a last ship taken by the beam: the capture says so, and game.js shows n
     assert.ok(captured, 'the beam took the ship');
     assert.equal(captured.out, reserve === 0);
   }
-  // game.js adds CONTEXT HIJACKED and the tip only when the capture was not the player's last ship.
-  assert.match(GAME_JS, /if \(!event\.out\) panelNote\(event\.player, 'CONTEXT HIJACKED'/);
+  // game.js adds CAPTURED and the tip only when the capture was not the player's last ship.
+  assert.match(GAME_JS, /if \(!event\.out\) panelNote\(event\.player, 'CAPTURED'/);
   assert.match(GAME_JS, /if \(!event\.out\) captureTip\(event\.player\);/);
   assert.doesNotMatch(GAME_JS, /\n\s+captureTip\(event\.player\);/);
 });

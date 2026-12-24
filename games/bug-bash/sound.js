@@ -184,6 +184,23 @@
         { wave: 'pulse25', note: 'D6', length: 0.06 },
         { wave: 'pulse25', note: 'G6', length: 0.3, decay: 0.3, sustain: 0.2, vibrato: [0.2, 7] },
       ] },
+      // A capsule is taken: a quick E minor run up, brighter than the freed climb.
+      pickup: { level: 'reward', trim: -2.8, parts: [
+        { wave: 'pulse12', note: 'B5', length: 0.04 },
+        { wave: 'pulse12', note: 'E6', length: 0.04 },
+        { wave: 'pulse12', note: 'G6', length: 0.04 },
+        { wave: 'pulse25', note: 'B6', length: 0.14, decay: 0.14, sustain: 0.2 },
+      ] },
+      // The shield takes a hit: a hard knock and a ring that falls a fourth, softer than a lost ship.
+      shieldhit: { level: 'action', trim: 4.9, parts: [
+        { wave: 'noise', note: 'G6', length: 0.08, decay: 0.08, sustain: 0, volume: 0.6 },
+        { wave: 'metal', note: 'E5', at: 0, slide: -5, length: 0.25, decay: 0.25, sustain: 0, volume: 0.6 },
+      ] },
+      // A shot power-up runs out: two quiet notes down.
+      expire: { level: 'ui', parts: [
+        { wave: 'pulse25', note: 'B5', length: 0.05 },
+        { wave: 'pulse25', note: 'E5', length: 0.1, decay: 0.1, sustain: 0 },
+      ] },
       // An extra ship at a score step.
       extra: { level: 'reward', trim: -0.9, parts: [
         { wave: 'pulse12', note: 'B5', arp: [0, 5, 12], arpRate: 30, length: 0.3, decay: 0.3, sustain: 0.3 },

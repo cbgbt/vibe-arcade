@@ -16,7 +16,7 @@ function load(files) {
   return context;
 }
 
-const { BugBash: BB, ArcadeKeys } = load(['arcade-keys.js', 'rules.js', 'controls.js']);
+const { BugBash: BB, ArcadeKeys } = load(['arcade-keys.js', 'powerups.js', 'rules.js', 'controls.js']);
 const C = BB.controls;
 // Values made in the vm context have its prototypes; compare them as plain data.
 const plain = (value) => JSON.parse(JSON.stringify(value));
@@ -172,4 +172,22 @@ test('no extra fire key starts a game; the start keys stay Space (1 player) and 
   assert.equal(C.startChoice('Space'), 'solo');
   assert.equal(C.startChoice('Enter'), 'pair');
   assert.deepEqual(plain(C.UNBOUND_EXTRA.filter((code) => ArcadeKeys.binding(code))), [], 'the kit binds none of the keys whose browser action is stopped');
+});
+
+test('held fire (for AUTOPILOT): the kit\'s fire keys and the extra fire keys, for each player and alone; a blur clears it', () => {
+  const extra = C.extraFire();
+  extra.down('ArrowUp');
+  const two = [true, true];
+  assert.equal(shipInputs(inputsFor([]), two, [false, false], plain(extra.heldBy()))[1].hold, true, 'up arrow holds for Player 2');
+  assert.equal(shipInputs(inputsFor([]), two, [false, false], plain(extra.heldBy()))[0].hold, undefined);
+  assert.equal(shipInputs(inputsFor([]), [true, false], [false, false], plain(extra.heldBy()))[0].hold, true, 'alone, any fire key holds');
+  extra.up('ArrowUp');
+  assert.deepEqual(plain(extra.heldBy()), [false, false]);
+  for (const code of ['KeyW', 'KeyF']) { extra.down(code); assert.deepEqual(plain(extra.heldBy()), [true, false], code); extra.up(code); }
+  extra.down('ShiftRight');
+  extra.clear();   // The page's blur.
+  assert.deepEqual(plain(extra.heldBy()), [false, false]);
+  const inputs = inputsFor([]);
+  inputs[0].main = true;
+  assert.equal(shipInputs(inputs, two)[0].hold, true, 'the kit\'s held fire');
 });

@@ -158,7 +158,8 @@ test('a player\'s own shot leaves from where the ship is shown', () => {
   assert.notEqual(shot.x, game.ships[1].x);
 });
 
-test('one player, a double ship, and ships far apart are shown at their true places', () => {
+// Changed on purpose: the double ship is gone; two close ships with subagents are spread like any two.
+test('one player and ships far apart are shown at their true places; close ships with subagents are spread', () => {
   const solo = BB.createGame({ players: [true, false], rng: BB.seeded(3) });
   const rng = BB.seeded(5);
   for (let i = 0; i < 3000 && solo.phase !== 'over'; i++) {
@@ -168,8 +169,7 @@ test('one player, a double ship, and ships far apart are shown at their true pla
   const far = pair(120, 200);
   assert.deepEqual([...far.ships.map((ship) => BB.shownX(ship))], [120, 200]);
   const dual = pair(160, 164);
-  dual.ships[0].dual = true;
-  dual.ships[0].partner = 1;
+  BB.POWERUPS.addSubagents(dual.ships[0], 160, BB.POWERUPS.SUB.y);
   for (let i = 0; i < 20; i++) BB.step(dual, [IDLE, IDLE]);
-  assert.deepEqual([...dual.ships.map((ship) => BB.shownX(ship))], [160, 164]);
+  assert.ok(BB.shownX(dual.ships[1]) - BB.shownX(dual.ships[0]) >= BB.SPREAD - 1e-9);
 });
