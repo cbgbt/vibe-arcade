@@ -171,24 +171,29 @@
   // ------------------------------------------------------------- difficulty
   //
   // Each stage has a level. Stages come in groups of 4: three sprints and a
-  // bonus stage (1, 2, [3]; 4, 5, 6, [7]; 8, 9, 10, [11] ...). Inside a group
-  // the level rises by LEVEL.perStage; the next group starts LEVEL.perGroup
-  // above the last group's start, which is a little below the last group's
-  // peak: a breather after each bonus stage, but each start harder than the
-  // one before. Two players add LEVEL.twoPlayers, since two ships shoot twice
-  // as much of a wave down while it flies in.
-  const LEVEL = { perStage: 0.3, perGroup: 0.5, twoPlayers: 0.25 };
+  // bonus stage (1, 2, [3]; 4, 5, 6, [7]; 8, 9, 10, [11] ...). The first
+  // group has only two sprints. Inside a group the level rises by
+  // LEVEL.perStage a sprint; each group starts LEVEL.perGroup above the last
+  // group's start. perGroup is more than perStage (stage 4 is harder than
+  // stage 2) and less than 2 * perStage (stage 8 is easier than stage 6): a
+  // breather after each bonus stage from the second group on. Past
+  // LEVEL.knee the level rises at LEVEL.late of its pace, so late stages keep
+  // getting harder, slowly, until each pressure reaches its fair limit
+  // (about stage 30). Two players add LEVEL.twoPlayers from stage 2, since
+  // two ships shoot twice as much of a wave down while it flies in.
+  const LEVEL = { perStage: 0.55, perGroup: 1.0, knee: 2.4, late: 0.5, twoPlayers: 0.25 };
 
   // Each pressure, by level: [level it starts at, value there, rise per level, fair limit].
-  // A pressure is off (its value at start) below its start level. Tune here.
+  // A pressure is off (0) below its start level. Levels: stage 1 = 0, 2 = 0.55,
+  // 4 = 1.0, 5 = 1.55, 6 = 2.1, 8 = 2.0, 10 = 2.75 (all for one player). Tune here.
   const CURVE = {
-    speed:     [0, 0.85, 0.12, 1.45],   // x110 px/s for flight and dives.
-    diveEvery: [0, 2.0, -0.45, 0.55],   // s between two dives once the formation is full.
-    maxDivers: [0, 2, 1.2, 5],          // Dives at once (escorts not counted).
-    shots:     [0.5, 1, 1.0, 3],          // Shots that one diver can fire.
-    shotSpeed: [0.5, 100, 12, 150],     // px/s of an enemy shot.
-    entryFire: [0.5, 0.12, 0.12, 0.5],  // Chance that an enemy fires once while it flies in. Stage 2 on.
-    breakOff:  [1.0, 0.1, 0.12, 0.35],  // Chance that an enemy dives at the end of its fly-in, without going to its slot.
+    speed:     [0, 0.85, 0.22, 1.45],   // x110 px/s for flight and dives.
+    diveEvery: [0, 2.0, -0.55, 0.55],   // s between two dives once the formation is full.
+    maxDivers: [0, 2, 1.3, 5],          // Dives at once (escorts not counted): 2, a 3rd at stage 4, a 4th at 5.
+    shots:     [0, 1, 0.62, 3],         // Shots that one diver can fire: 2 from stage 6.
+    shotSpeed: [0, 100, 12, 150],       // px/s of an enemy shot.
+    entryFire: [0.5, 0.2, 0.1, 0.5],    // Chance that an enemy fires once while it flies in: stage 2 on.
+    breakOff:  [1.2, 0.12, 0.08, 0.35], // Chance that an enemy dives at the end of its fly-in instead of going to its slot: stage 5 on.
   };
 
   // Fairness limits, the same on every stage.
@@ -201,9 +206,11 @@
   /** The level of a stage, for `players` players (1 or 2). */
   function stageLevel(stage, players = 1) {
     const group = Math.floor(stage / 4);
-    const inGroup = stage % 4;        // 0, 1, 2 are sprints; 3 is the bonus stage.
+    const inGroup = (stage % 4) - (group === 0 ? 1 : 0);   // 0, 1, 2 are sprints; 3 is the bonus stage.
+    let level = LEVEL.perGroup * group + LEVEL.perStage * inGroup;
+    if (level > LEVEL.knee) level = LEVEL.knee + (level - LEVEL.knee) * LEVEL.late;
     // Stage 1 teaches, so it is the same for two players.
-    return LEVEL.perGroup * group + LEVEL.perStage * inGroup + (players > 1 && stage > 1 ? LEVEL.twoPlayers : 0);
+    return level + (players > 1 && stage > 1 ? LEVEL.twoPlayers : 0);
   }
 
   /** The difficulty of a stage: each pressure of CURVE at the stage's level. */
@@ -218,9 +225,9 @@
       level,
       speed: at(CURVE.speed),
       diveEvery: at(CURVE.diveEvery),
-      maxDivers: Math.floor(at(CURVE.maxDivers)),
-      shots: Math.max(1, Math.floor(at(CURVE.shots))),
-      shotSpeed: level < CURVE.shotSpeed[0] ? CURVE.shotSpeed[1] : at(CURVE.shotSpeed),
+      maxDivers: Math.floor(at(CURVE.maxDivers) + 1e-9),
+      shots: Math.floor(at(CURVE.shots) + 1e-9),
+      shotSpeed: at(CURVE.shotSpeed),
       entryFire: at(CURVE.entryFire),
       breakOff: at(CURVE.breakOff),
       beamChance: 0.5,
@@ -414,7 +421,8 @@
     const every = left <= 6 ? Math.min(game.diff.diveEvery, 0.8) : game.diff.diveEvery;
     game.diveTimer += DT;
     if (game.diveTimer < every || !formed.length || !liveShips(game).length) return;
-    if (divers >= (left <= 6 ? Math.min(left, game.diff.maxDivers + 1) : game.diff.maxDivers)) return;   // The last few dive more, one more at once than the stage allows.
+    // The last few dive faster (see stepEnemies) and more often, but one of them stays in the formation as a target.
+    if (divers >= (left <= 6 ? Math.max(1, Math.min(left - 1, game.diff.maxDivers)) : game.diff.maxDivers)) return;
     game.diveTimer = 0;
     // The top rank is only 4 of 40, so it is picked more often than its share: the beam is the heart of the game.
     const bosses = formed.filter((other) => other.kind === 'boss');
