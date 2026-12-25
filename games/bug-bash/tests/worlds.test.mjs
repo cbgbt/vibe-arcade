@@ -41,7 +41,7 @@ test('the bag never plays the same effect twice in a row, and plays all three in
 test('the full version ends at least 0.3 s before the next ship can come (2 s); the soft one within 0.8 s', () => {
   assert.ok(LIMITS.fullSeconds + LIMITS.respawnGap <= 2);   // rules.js RESPAWN.wait is 2 s.
   assert.match(readFileSync(join(DIR, 'rules.js'), 'utf8'), /const RESPAWN = \{ wait: 2,/);
-  assert.ok(LIMITS.fullSeconds >= 1.2 && LIMITS.fullSeconds <= 1.6);
+  assert.ok(LIMITS.fullSeconds >= 1.2 && LIMITS.fullSeconds <= 1.7);   // Changed on purpose: 1.6 s now (was 1.4).
   for (const soft of [false, true]) {
     const world = W.createWorld();
     world.start('boss', { soft });
@@ -72,7 +72,7 @@ test('with a ship alive, the soft version: weaker and shorter; a capture is the 
   for (let i = 0; i < 20; i++) world.update(STEP, true);   // A living ship does not cut the soft one short.
   assert.ok(world.now && world.amount() <= LIMITS.softStrength + 1e-9);
   const capture = world.start('boss', { capture: true });
-  assert.ok(capture.strength > 1 && capture.strength <= 1.2);
+  assert.ok(capture.strength > LIMITS.fullStrength && capture.strength <= 1.8);   // Changed on purpose: was over 1, at most 1.2.
 });
 
 test('the envelope is smooth: no step of more than 15 % between frames (no strobe)', () => {
@@ -101,7 +101,9 @@ test('game.js clears the world on a new stage, a new game and the ready screen, 
   assert.match(src, /type === 'stage'\) \{\n\s+look\.clear\(\);\n\s+world\.clear\(\);/);
   assert.match(src, /world\.start\('boss', \{ soft: worldSoft\(\), capture: true \}\)/);
   assert.match(src, /world\.start\(attacker\(event\), \{ soft: worldSoft\(\) \}\)/);
-  assert.match(src, /world\.start\(attacker\(event\), \{ soft: true \}\)/);   // A lost half: the other flies on.
+  // Changed on purpose (2026-12-25): a lost subagent plays the 'solo' size with no partner flying, else soft.
+  assert.match(src, /world\.start\(attacker\(event\), \{ level: subLostLevel\(event\.player\) \}\)/);
+  assert.match(src, /const subLostLevel = \(index\) => \(Kit\.attract \|\| game\.ships\.some\(\(ship, i\) => i !== index && ship\.state === 'alive'\) \? 'soft' : 'solo'\)/);
   assert.match(src, /const worldSoft = \(\) => Kit\.attract \|\| game\.ships\.some\(\(ship\) => ship\.state === 'alive'\)/);
   for (const part of ['drawEnemies(alpha, true)', 'drawCaptive(alpha)', 'drawShips(alpha)', 'drawShots(alpha)']) assert.ok(src.includes(`(alpha) => ${part}`), part);
   assert.match(src, /params\.get\('show'\) === 'effects' && !Kit\.attract/);   // The preview only by its own address.
@@ -130,4 +132,50 @@ test('a hit by any kind starts that kind’s effect; an unknown kind counts as a
   const world = W.createWorld();
   for (const kind of ['bug', 'moth', 'boss']) assert.ok(W.VARIANTS[kind].includes(world.start(kind).variant));
   assert.equal(world.start('nope').kind, 'bug');
+});
+
+// New 2026-12-25: the three sizes, so that a solo player sees the world react.
+test('the three sizes: full is clearly bigger, solo between soft and full, soft unchanged', () => {
+  const world = W.createWorld();
+  const peak = (options) => {
+    world.start('moth', options);
+    let top = 0;
+    let t = 0;
+    while (world.now) { world.update(STEP, options.level === 'solo' || options.soft); top = Math.max(top, world.amount()); t += STEP; }
+    return { top, t };
+  };
+  const full = peak({});
+  const solo = peak({ level: 'solo' });
+  const soft = peak({ soft: true });
+  assert.ok(Math.abs(full.top - 1.6) < 0.01 && Math.abs(full.t - 1.6) < 0.05, JSON.stringify(full));
+  assert.ok(Math.abs(solo.top - 0.8) < 0.01 && Math.abs(solo.t - 1.0) < 0.05, JSON.stringify(solo));
+  assert.ok(Math.abs(soft.top - 0.4) < 0.01 && Math.abs(soft.t - 0.8) < 0.05, JSON.stringify(soft));
+  assert.ok(LIMITS.softStrength < LIMITS.soloStrength && LIMITS.soloStrength < LIMITS.fullStrength);
+  assert.ok(LIMITS.maxShift >= 10 && LIMITS.maxShift <= 12);
+  assert.ok(LIMITS.tintMax <= 0.25, 'far under the 60 % flash limit');
+  // A living ship does not cut the solo one short: its own ship is the one flying on.
+  world.start('bug', { level: 'solo' });
+  for (let i = 0; i < 30; i++) world.update(STEP, true);
+  assert.ok(world.now && world.amount() > 0.5);
+});
+
+test('game.js: a lost subagent with one player plays solo, with a partner flying soft', () => {
+  const src = readFileSync(join(DIR, 'game.js'), 'utf8');
+  const body = src.match(/const subLostLevel = (\(index\) => .*);/)[1];
+  const level = (ships, attract = false) => new Function('Kit', 'game', `return (${body})`)({ attract }, { ships })(0);
+  assert.equal(level([{ state: 'alive' }]), 'solo');
+  assert.equal(level([{ state: 'alive' }, { state: 'out' }]), 'solo');
+  assert.equal(level([{ state: 'alive' }, { state: 'waiting' }]), 'solo');
+  assert.equal(level([{ state: 'alive' }, { state: 'alive' }]), 'soft');
+  assert.equal(level([{ state: 'alive' }], true), 'soft');
+});
+
+test('the full version moves further (boost 1.5 at its peak); soft and solo moves are unchanged (boost 1)', () => {
+  const world = W.createWorld();
+  for (const [options, want] of [[{}, 1.5], [{ level: 'solo' }, 1], [{ soft: true }, 1]]) {
+    world.start('moth', options);
+    let top = 0;
+    while (world.now) { world.update(STEP, false); top = Math.max(top, world.boost()); }
+    assert.ok(Math.abs(top - want) < 0.01, `${JSON.stringify(options)} ${top}`);
+  }
 });

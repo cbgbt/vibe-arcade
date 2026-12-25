@@ -30,7 +30,7 @@
   // shots' orange (#ff7a1a) or a color near it, and none is an enemy's own color.
   const KINDS = {
     subagents: { name: 'SUBAGENTS', line: '2 HELPERS FIRE TOO', color: '#4be3a0', weight: 0.15 },
-    steering: { name: 'STEERING', line: 'SHOTS FOLLOW BUGS', color: '#5ab8ff', shot: true },
+    steering: { name: 'STEERING', line: 'SHOTS CURVE INTO BUGS', color: '#ff5ce0', shot: true, weight: 0.6 },
     spec: { name: 'SPEC', line: 'SHOTS GO THROUGH ALL', color: '#e070ff', shot: true },
     autopilot: { name: 'AUTOPILOT', line: 'HOLD FIRE FOR RAPID FIRE', color: '#7af2ff', shot: true },
     guardrail: { name: 'GUARDRAIL', line: 'SHIELD TAKES ONE HIT', color: '#9be86b', weight: 0.1 },
@@ -47,7 +47,11 @@
   // (POWERUPS-NOTES.md); with one a stage it rises by 0.7 at most.
   const DROP = { first: [5, 9], firstStageOne: [3, 6], fall: 24 };
   const CATCH = { w: 9, h: 10 };   // How near a capsule's middle must come to a ship's or a subagent's.
-  const STEER = { reach: 70, turn: 140, maxVx: 70 };   // px ahead it looks; px/s per s it turns; its top sideways speed.
+  // A steering shot looks this far ahead, in a cone at most `cone` px to each side (and no wider than
+  // `slope` of the distance ahead); it aims at its target with at most `turn` px/s per s of turn and
+  // `maxVx` px/s sideways (about 20 degrees off straight up): an enemy 20-25 px beside the line is hit
+  // with a bend you can see, one 40 px beside it is not, and no shot turns back or crosses the field.
+  const STEER = { reach: 110, cone: 32, slope: 0.6, turn: 900, maxVx: 110 };
   const AUTO = { every: 0.12, perShip: 3 };            // s between two shots while fire is held; shots on screen.
   const SHIELD_GRACE = 0.6;                              // s of safety after the shield takes a hit.
 
@@ -128,17 +132,19 @@
     return true;
   }
 
-  /** Turn a steering shot a little toward the nearest enemy ahead of it: aiming still matters. */
+  /** Curve a steering shot into the nearest enemy ahead of it, inside a cone: aiming still matters. */
   function steerShot(game, shot) {
     if (!shot.steer) return;
     let best = null;
     for (const enemy of game.enemies) {
+      if (enemy.gone) continue;
       const dy = shot.y - enemy.y;
       const dx = enemy.x - shot.x;
-      if (dy <= 4 || dy > STEER.reach || Math.abs(dx) > dy * 0.6) continue;   // Only inside a cone ahead.
-      if (!best || Math.abs(dx) < Math.abs(best.dx)) best = { dx };
+      if (dy <= 4 || dy > STEER.reach || Math.abs(dx) > Math.min(STEER.cone, dy * STEER.slope)) continue;   // Only inside a cone ahead.
+      if (!best || Math.abs(dx) < Math.abs(best.dx)) best = { dx, dy };
     }
-    const want = best ? Math.max(-STEER.maxVx, Math.min(STEER.maxVx, best.dx * 4)) : shot.vx * 0.9;
+    // Aim to meet the target: the sideways speed that covers dx in the time the shot takes to climb dy.
+    const want = best ? Math.max(-STEER.maxVx, Math.min(STEER.maxVx, (best.dx * BB.SHOT.speed) / best.dy)) : shot.vx;
     const turn = STEER.turn * BB.DT;
     shot.vx += Math.max(-turn, Math.min(turn, want - shot.vx));
     shot.x += shot.vx * BB.DT;

@@ -323,6 +323,12 @@ const playerName = (index) => (game.ships.filter((ship) => ship.playing).length 
 /** The soft world effect: a ship is still alive (the lost one is no longer), or the attract demo. */
 const worldSoft = () => Kit.attract || game.ships.some((ship) => ship.state === 'alive');
 
+/**
+ * The size of the world effect when player `index` loses a subagent and flies on: 'solo' (plainly seen,
+ * short) when no other player's ship is flying, as in one player; 'soft' with a partner flying, or the demo.
+ */
+const subLostLevel = (index) => (Kit.attract || game.ships.some((ship, i) => i !== index && ship.state === 'alive') ? 'soft' : 'solo');
+
 /** Play and show the events of one step, in the step they happen. */
 function onEvents(events) {
   for (const event of events) {
@@ -387,7 +393,7 @@ function onEvents(events) {
       stop.start(Kit.feel.FEEL.hitstop.light);
       fx.shake(FX.LIMITS.shake.half);
       Kit.sound.play('lost' + attacker(event));
-      world.start(attacker(event), { soft: true });   // The ship and its other subagent fly on.
+      world.start(attacker(event), { level: subLostLevel(event.player) });   // The ship and its other subagent fly on.
       burst(event.x, event.y, [PLAYER_COLORS[event.player], ...SHIP_BURST], 6, 50, 0.35);
       sayCause(event.player, attacker(event), event.x);
       panelNote(event.player, 'SUBAGENT LOST', QUIET_TEXT, { slot: 'p' + event.player, priority: NOTE.lost });
@@ -750,12 +756,36 @@ function drawShip(ship, alpha) {
   puLook.drawTimer(ship, x, clock);
 }
 
+// A steering shot's last places drawn, for its curved trail (drawing only: the rules never see it).
+const steerTrails = new WeakMap();
+const STEER_TRAIL = 10;   // Places kept: about 10 frames, 50 px of flight.
+
+/** The fading trail behind a steering shot, so that the curve can be seen at a glance. */
+function drawSteerTrail(shot, x, y) {
+  let trail = steerTrails.get(shot);
+  if (!trail) steerTrails.set(shot, (trail = []));
+  const last = trail[trail.length - 1];
+  if (!last || last[0] !== x || last[1] !== y) trail.push([x, y]);
+  if (trail.length > STEER_TRAIL) trail.shift();
+  ctx.fillStyle = PU.KINDS.steering.color;
+  const w = shot.small ? 1 : 2;
+  for (let i = 0; i < trail.length - 1; i++) {
+    const [ax, ay] = trail[i];
+    const [bx, by] = trail[i + 1];
+    ctx.globalAlpha = 0.3 + 0.6 * (i / trail.length);
+    // Fill the gap between two places (a shot climbs 5 px a frame) so the trail is one curved line.
+    for (let k = 0; k < 5; k++) ctx.fillRect(Math.round(ax + ((bx - ax) * k) / 5) - (w >> 1), Math.round(ay + ((by - ay) * k) / 5), w, 1);
+  }
+  ctx.globalAlpha = 1;
+}
+
 function drawShots(alpha) {
   for (const shot of game.shots) {
     const x = Math.round(Kit.feel.drawX(shot, alpha));
     const y = Math.round(Kit.feel.drawY(shot, alpha));
     // A subagent's shot is smaller; a shot with a power-up has that power-up's color.
     const kind = shot.steer ? 'steering' : shot.pierce ? 'spec' : null;
+    if (shot.steer) drawSteerTrail(shot, x, y);
     ctx.fillStyle = kind ? PU.KINDS[kind].color : PLAYER_COLORS[shot.owner];
     if (shot.small) { ctx.fillRect(x, y, 1, 4); continue; }
     ctx.fillRect(x - 1, y, 1, 5);
@@ -1219,7 +1249,8 @@ function drawWorld(alpha) {
 function drawFormation(alpha, info) {
   const frame = Math.floor(clock / FLAP_SECONDS) % 2;
   const v = world.now.variant;
-  const a = Math.min(1, world.amount());
+  const a = Math.min(1, world.amount());   // For how see-through: never past fully on.
+  const m = world.amount() * world.boost();   // For how far: the full version moves further.
   const still = world.reduced ? 0 : 1;
   const list = game.enemies.filter((enemy) => !RULES.DIVING.has(enemy.state));
   list.forEach((enemy, i) => {
@@ -1229,12 +1260,12 @@ function drawFormation(alpha, info) {
     const angle = enemy.angle + 90;
     if (v === 'ghosts') {
       // Pale, see-through ghosts that sway and bob; the true sprite shows through faintly.
-      const sway = Math.sin(world.now.t * 3 + enemy.id * 1.3) * 3 * a * still;
-      const bob = Math.sin(world.now.t * 2.2 + enemy.id) * 1.5 * a * still;
+      const sway = Math.sin(world.now.t * 3 + enemy.id * 1.3) * 3 * m * still;
+      const bob = Math.sin(world.now.t * 2.2 + enemy.id) * 1.5 * m * still;
       ctx.globalAlpha = 1 - 0.9 * a;
       drawTurned(enemyFrames(enemy)[f], x, y, angle);
       ctx.globalAlpha = 0.7 * a;
-      drawTurned(bugArt[enemy.kind].ghost[f], x + sway, y + bob - Math.round(4 * a * still), angle);   // Ghosts float up.
+      drawTurned(bugArt[enemy.kind].ghost[f], x + sway, y + bob - Math.round(4 * m * still), angle);   // Ghosts float up.
       ctx.globalAlpha = 1;
     } else if ((v === 'wrong' || v === 'source') && WORLDS.stillWrong(world, enemy, i, list.length, info)) {
       if (v === 'source') drawTurned(codeArt[enemy.kind], x, y, 0);
@@ -1248,7 +1279,7 @@ function drawFormation(alpha, info) {
     ctx.globalAlpha = 0.7 * a;
     stars.forEach((star, i) => {
       if (i % 2) return;
-      const fall = (star.y + world.now.t * 60) % Kit.HEIGHT;
+      const fall = (star.y + world.now.t * 60 * Math.max(1, m)) % Kit.HEIGHT;
       drawTurned(fallingCode[i % 3], star.x, fall, 0);
     });
     ctx.globalAlpha = 1;

@@ -23,17 +23,23 @@
 (() => {
   const BB = (globalThis.BugBash = globalThis.BugBash || {});
 
+  // Three sizes. full: no ship is flying, so nothing needs dodging. solo: a subagent was hit and no other
+  // player's ship is flying (one player). soft: a partner's ship is flying, or the attract demo.
   const LIMITS = Object.freeze({
-    fullSeconds: 1.4,      // No ship alive: the big version. The next ship comes 2 s after the hit at the soonest...
-    respawnGap: 0.3,       // ...and the world is normal at least this long before it (1.4 + 0.3 <= 2).
-    softSeconds: 0.8,      // A ship is still alive (a partner, the other half of a double ship), or the demo.
-    softStrength: 0.4,     // The soft version's size, against the full one.
-    captureStrength: 1.15, // A capture by the beam: the hallucination at its strongest.
+    fullSeconds: 1.6,      // No ship alive: the big version. The next ship comes 2 s after the hit at the soonest...
+    respawnGap: 0.3,       // ...and the world is normal at least this long before it (1.6 + 0.3 <= 2).
+    fullStrength: 1.6,     // The full version's size (1 was the size before 2026-12-25).
+    soloSeconds: 1.0,      // A subagent was hit with no partner flying: plainly seen, short enough to play through.
+    soloStrength: 0.8,
+    softSeconds: 0.8,      // A partner is still flying, or the demo.
+    softStrength: 0.4,     // The soft version's size.
+    captureStrength: 1.7,  // A capture by the beam: the hallucination at its strongest.
     fadeSeconds: 0.2,      // A ship comes while a full effect plays: it fades out in this time.
-    rampIn: 0.25,          // Seconds to grow...
+    rampIn: 0.3,           // Seconds to grow...
     rampOut: 0.4,          // ...and to settle back. Smooth: no full-field brightness step, no strobe.
-    tintAlpha: 0.14,       // The most a color wash covers the field (full strength).
-    maxShift: 7,           // px: the most any band or half of the field moves.
+    tintAlpha: 0.14,       // A color wash covers this much of the field at strength 1...
+    tintMax: 0.22,         // ...and never more than this (docs/feel.md allows a 60 % flash).
+    maxShift: 12,          // px: the most any band or half of the field moves.
   });
 
   const COLORS = Object.freeze({
@@ -79,15 +85,19 @@
     };
 
     /**
-     * An enemy of `kind` hit a ship. `soft`: a ship is still alive, or the demo. `capture`: the beam took it.
+     * An enemy of `kind` hit a ship. `level`: 'full', 'solo' or 'soft' (see LIMITS); `soft: true` is 'soft'.
+     * `capture`: the beam took it.
      * `variant` forces one (the preview). A second hit replaces the first: one world effect at a time.
      */
     world.start = (kind, options = {}) => {
       if (!(kind in VARIANTS)) kind = 'bug';
       const variant = options.variant || world.pick(kind);
-      const soft = Boolean(options.soft);
-      const strength = soft ? LIMITS.softStrength : options.capture ? LIMITS.captureStrength : 1;
-      world.now = { kind, variant, soft, strength, t: 0, seconds: soft ? LIMITS.softSeconds : LIMITS.fullSeconds, fade: null, seed: random() * 1000 };
+      const level = options.level || (options.soft ? 'soft' : 'full');
+      const soft = level !== 'full';
+      const strength = level === 'soft' ? LIMITS.softStrength : level === 'solo' ? LIMITS.soloStrength
+        : options.capture ? LIMITS.captureStrength : LIMITS.fullStrength;
+      const seconds = level === 'soft' ? LIMITS.softSeconds : level === 'solo' ? LIMITS.soloSeconds : LIMITS.fullSeconds;
+      world.now = { kind, variant, level, soft, strength, t: 0, seconds, fade: null, seed: random() * 1000 };
       return world.now;
     };
 
@@ -96,12 +106,12 @@
       const now = world.now;
       if (!now) return;
       now.t += dt;
-      if (alive && !now.soft && now.fade === null) now.fade = { from: world.amount(), t: 0 };
+      if (alive && now.level === 'full' && now.fade === null) now.fade = { from: world.amount(), t: 0 };
       if (now.fade) now.fade.t += dt;
       if (now.t >= now.seconds || (now.fade && now.fade.t >= LIMITS.fadeSeconds)) world.now = null;
     };
 
-    /** How strong the effect is now, 0 to its strength (capture a little over 1). */
+    /** How strong the effect is now, 0 to its strength (full 1.6, capture 1.7). */
     world.amount = () => {
       const now = world.now;
       if (!now) return 0;
@@ -111,6 +121,12 @@
       if (now.fade) a = Math.min(a, now.fade.from * Math.max(0, 1 - now.fade.t / LIMITS.fadeSeconds));
       return a;
     };
+
+    /**
+     * How much further than its size the full version moves: 1 up to strength 1 (soft and solo are
+     * unchanged), 1.5 at the full strength 1.6. Only the moves; the washes follow amount() alone.
+     */
+    world.boost = () => 1 + 0.5 * Math.max(0, Math.min(1, (world.amount() - 1) / (LIMITS.fullStrength - 1)));
 
     /** 0 to 1 through the effect. */
     world.progress = () => (world.now ? Math.min(1, world.now.t / world.now.seconds) : 0);
@@ -162,11 +178,12 @@
     const W = field.width;
     const cx = L + W / 2;
     const v = now.variant;
-    const shift = (k) => Math.round(Math.min(LIMITS.maxShift, k * a) * motion);
+    const b = world.boost();   // The full version moves further still (1 for soft and solo).
+    const shift = (k) => Math.round(Math.min(LIMITS.maxShift, k * a * b) * motion);
     if (v === 'haze') {
       // Rows of 2 px sway sideways in slow waves; purple mist drifts across.
       for (let y = 0; y < H; y += 2) {
-        const dx = Math.round(Math.sin(y * 0.09 + t * 4.2) * 3.2 * a * motion + Math.sin(y * 0.031 - t * 2.1) * 1.6 * a * motion);
+        const dx = Math.round((Math.sin(y * 0.09 + t * 4.2) * 3.2 + Math.sin(y * 0.031 - t * 2.1) * 1.6) * a * b * motion);
         ctx.drawImage(layer, L, y, W, 2, L + dx, y, W, 2);
       }
       ctx.fillStyle = COLORS.boss.mist;
@@ -210,7 +227,7 @@
       const band = 10;
       for (let y = 0, i = 0; y < H; y += band, i++) {
         const phase = Math.sin(t * 7 + (i % 2 ? 0 : Math.PI * 0.6));
-        const dx = (i % 2 ? 1 : -1) * Math.round((3 + 2 * phase) * Math.min(1.2, a) * motion);
+        const dx = (i % 2 ? 1 : -1) * Math.round(Math.min(LIMITS.maxShift, (3 + 2 * phase) * Math.min(LIMITS.captureStrength, a) * b) * motion);
         ctx.drawImage(layer, L, y, W, band, L + dx, y, W, band);
         ctx.fillStyle = COLORS.moth.main;
         ctx.globalAlpha = Math.min(1, a) * 0.5;
@@ -222,7 +239,7 @@
       // up with a small overshoot. An unclosed green `{` hangs at the left of the formation.
       const end = now.seconds - t < LIMITS.rampOut ? Math.sin((1 - (now.seconds - t) / LIMITS.rampOut) * Math.PI) * -0.25 : 0;
       for (let x = 0; x < W; x += 4) {
-        const dy = Math.round((Math.sin(Math.PI * (x + 2) / W) * 14 * a + end * 4 * Math.min(1, a / Math.max(0.01, now.strength))) * motion);
+        const dy = Math.round((Math.sin(Math.PI * (x + 2) / W) * Math.min(26, 14 * a * b) + end * 4 * Math.min(1, a / Math.max(0.01, now.strength))) * motion);
         ctx.drawImage(layer, L + x, 0, 4, H, L + x, dy, 4, H);
       }
       const top = (info.rows && info.rows.length ? info.rows[0] : 30) - 6;
@@ -235,9 +252,9 @@
       // ghosts, wrong, source, sweep: the layer stays put; game.js changes how the formation and stars look.
       ctx.drawImage(layer, 0, 0);
       // ghosts: no wash, so that it never reads as the haze; the ghosts themselves carry the purple.
-      if (v === 'wrong') wash(ctx, field, H, COLORS.boss.main, a * 0.5);
+      if (v === 'wrong') wash(ctx, field, H, COLORS.boss.main, a * 0.8);
       else if (v === 'source') {
-        wash(ctx, field, H, COLORS.bug.main, a * 0.5);
+        wash(ctx, field, H, COLORS.bug.main, a * 0.8);
         // The compile bar: a green line that sweeps down, turning code back into sprites as it passes.
         const y = compileY(world, info);
         ctx.fillStyle = COLORS.bug.main;
@@ -252,7 +269,7 @@
 
   /** A color wash over the field, at most LIMITS.tintAlpha; it rises and falls smoothly with the effect. */
   function wash(ctx, field, h, color, a) {
-    ctx.globalAlpha = Math.min(LIMITS.tintAlpha, LIMITS.tintAlpha * a);
+    ctx.globalAlpha = Math.min(LIMITS.tintMax, LIMITS.tintAlpha * a);
     ctx.fillStyle = color;
     ctx.fillRect(field.left, 0, field.width, h);
     ctx.globalAlpha = 1;
@@ -290,7 +307,7 @@
         const y = ry + 7 + (Math.floor((px + world.now.t * 30) / 2) % 2);
         ctx.globalAlpha = fade;
         ctx.fillStyle = Math.floor(px / 6) % 2 ? COLORS.bug.error : COLORS.bug.main;
-        ctx.fillRect(px, y, 1, 1);
+        ctx.fillRect(px, y, 1, a > 1.2 ? 2 : 1);   // The full version: a thicker underline.
       }
     });
     ctx.globalAlpha = 1;

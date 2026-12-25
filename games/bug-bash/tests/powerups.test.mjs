@@ -82,27 +82,53 @@ test('SUBAGENTS adds the pair, and a second one replaces only the lost one', () 
   assert.ok(Math.abs(right.x - (BB.shownX(ship) + PU.SUB.gap)) < 0.5, 'it catches up');
 });
 
-test('STEERING bends a shot toward an enemy beside its line, gently', () => {
-  const run = (power) => {
+// Changed on purpose (steering you can see): the old test asked for a gentle bend to an enemy 12 px off the
+// line. Now an enemy 20-25 px beside the line is hit with a bend of 15 px or more, and one 40 px off is not.
+test('STEERING curves a shot into an enemy 20-25 px beside its line, with a bend you can see', () => {
+  const run = (power, offset, kind = 'bug', y = 60) => {
     const game = arena();
     const ship = game.ships[0];
     ship.x = 160;
     if (power) pickUp(game, 'steering');
     ship.x = 160;
-    const enemy = addEnemy(game, 'moth', { x: 172, y: 60, state: 'stay' });
-    const events = stepUntil(game, (i) => [i === 0 ? FIRE : IDLE], (ev) => ev.some((e) => e.type === 'kill') || !game.shots.length, 120);
-    return { killed: events.some((e) => e.type === 'kill' && e.id === enemy.id) };
+    game.shots = [];
+    const x0 = BB.shownX(ship);
+    const enemy = addEnemy(game, kind, { x: x0 + offset, y, state: 'stay' });
+    let bend = 0;
+    const events = stepUntil(game, (i) => [i === 0 ? FIRE : IDLE], (ev, g) => {
+      for (const shot of g.shots) if (!shot.small) bend = Math.max(bend, Math.abs(shot.x - x0));
+      return ev.some((e) => e.type === 'kill') || !g.shots.length;
+    }, 120);
+    return { killed: events.some((e) => e.type === 'kill' && e.id === enemy.id), bend };
   };
-  assert.equal(run(false).killed, false);
-  assert.equal(run(true).killed, true);
-  // Far to the side, it does not reach: aiming still matters.
+  for (const offset of [20, 22, 25, -22]) {
+    for (const [kind, y] of [['bug', 36], ['bug', 60], ['moth', 60]]) {
+      assert.equal(run(false, offset, kind, y).killed, false, `no power, ${offset} px`);
+      const steered = run(true, offset, kind, y);
+      assert.equal(steered.killed, true, `${kind} at ${offset} px, y ${y}`);
+      assert.ok(steered.bend >= 14, `a bend you can see: ${steered.bend} px`);
+    }
+  }
+  // Far to the side, it does not reach: aiming still matters, and the shot does not turn toward it.
+  for (const offset of [40, -45, 60]) {
+    const far = run(true, offset);
+    assert.equal(far.killed, false, `${offset} px`);
+    assert.ok(far.bend < 2, `${far.bend}`);
+  }
+  // It never turns back down or crosses the field: at most maxVx sideways, about 20 degrees.
+  assert.ok(PU.STEER.maxVx / BB.SHOT.speed < 0.4);
+});
+
+test('subagents\' shots steer too', () => {
   const game = arena();
-  game.ships[0].x = 100;
+  const ship = game.ships[0];
+  PU.addSubagents(ship);
+  for (let i = 0; i < 60; i++) BB.step(game, [IDLE]);
   pickUp(game, 'steering');
-  game.ships[0].x = 100;
-  addEnemy(game, 'moth', { x: 160, y: 60, state: 'stay' });
-  const events = stepUntil(game, (i) => [i === 0 ? FIRE : IDLE], () => !game.shots.length, 120);
-  assert.ok(!events.some((e) => e.type === 'kill' && e.x > 100));
+  game.shots = [];
+  BB.step(game, [FIRE]);
+  const small = game.shots.filter((shot) => shot.small);
+  assert.ok(small.length >= 1 && small.every((shot) => shot.steer));
 });
 
 test('SPEC shots go through every enemy in their path', () => {
