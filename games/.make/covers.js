@@ -70,6 +70,18 @@ function crescent(ctx, x, y, radius, cutX, cutY, cutRadius, color) {
   }
 }
 
+// Bug Bash: the art of games/bug-bash/sprites.js.
+const GHOSTY = ['....OOOOOO....', '..OOWWWWWWOO..', '.OWWWWWWWWWWO.', '.OWWWWWWWWWWO.', 'OWWWEEWWEEWWWO', 'OWWWEEWWEEWWWO', 'OWWWEEWWEEWWWO',
+  'OWWWWWWWWWWWWO', 'OWWWWPPPPWWWWO', 'OWWWWWWWWWWWWO', 'OSWWWWWWWWWWSO', 'OSSWWWWWWWWSSO', 'OSSSWWWWWWSSSO', 'OWSSWWWWWWSSWO', 'OWWSWWWWWWSWWO',
+  'OWW.OWWWWO.WWO', '.OO..OOOOO.OO.'];
+const KIRO = ['......OOOO....', '.....OBBBBOO..', '....OBBBBBBBO.', '...OBBBBBBBBO.', '...OBBBBBBBBBO', '..OBBBBBBBBBBO', '..OBBBBEEBEEBO',
+  '..OBBBBEEBEEBO', '.OBBBBBEEBEEBO', '.OBBBBBBBBBBBO', 'OBBBBBBBBBBBBO', 'OBBBBBBBBBBBBO', '.OOBBBBBBBBBBO', '...OBBBBBBBBBO',
+  '...OBBBBBBBBO.', '...OBBOBBOBO..', '....OO.OO.O...'];
+const BUG = ['.a.....a.', '..a...a..', '..bbbbb..', '.bcbbbcb.', 'bbbdbdbbb', 'b.bbbbb.b', '..b...b..', '.b.....b.'];
+const MOTH = ['r...a.a...r', 'rr..aaa..rr', 'rrr.bbb.rrr', 'rrrrbcbrrrr', '.rrsbbbsrr.', '..rsbbbsr..', '...r.b.r...', '.....b.....'];
+const BOSS = ['..a.......a..', '...a.....a...', '..ppppppppp..', '.ppwwwwwwwpp.', 'ppwwwkkkwwwpp', 'ppwwwkkkwwwpp', '.ppwwwwwwwpp.', 'p.ppppppppp.p',
+  'p.p.p...p.p.p', '..p.......p..'];
+
 const COVERS = {
   'moon-volley'(ctx) {
     bands(ctx, ['#07061a']);
@@ -183,6 +195,32 @@ const COVERS = {
     ctx.fillRect(0, 68, COVER_WIDTH, 2);
     title(ctx, ['PAINT', 'PANIC'], 12, colors);
     tag(ctx, 'PARTY  1-4 PLAYERS', '#ff5fa2');
+  },
+
+  'bug-bash'(ctx) {
+    bands(ctx, ['#05040f']);
+    sky(ctx, 200, 7, ['#6a64a8', '#3a3470', '#ff8fd0', '#4be3a0']);
+    const bug = { a: '#b9ff6b', b: '#46d16a', c: '#0d2a14', d: '#1f8a45' };
+    const moth = { a: '#ffd86b', b: '#ffe9b0', c: '#5a1020', r: '#ff4f6d', s: '#ffb0bd' };
+    const boss = { a: '#ff8fd0', p: '#a36bff', w: '#f2ecff', k: '#ff3fa0' };
+    for (let i = 0; i < 5; i++) Kit.sprite(ctx, MOTH, moth, 14 + i * 26, 70, 2);
+    for (let i = 0; i < 6; i++) Kit.sprite(ctx, BUG, bug, 10 + i * 22, 90, 2);
+    // A hallucination with its beam out over a hijacked ship.
+    const bx = 60;
+    for (let row = 0; row < 58; row++) {
+      const half = Math.round(4 + row * 0.35);
+      ctx.fillStyle = Math.floor(row / 3) % 3 === 0 ? '#a36bff' : Math.floor(row / 3) % 3 === 1 ? '#2a1a5a' : '#5a3aa0';
+      ctx.fillRect(bx + 13 - half, 128 + row, half * 2, 1);
+    }
+    Kit.sprite(ctx, BOSS, boss, bx, 108, 2);
+    Kit.sprite(ctx, GHOSTY, { O: '#ff3b5c', W: '#ffc2cc', S: '#ff8fa3', E: '#3a0010', P: '#ffe066' }, bx + 6, 140, 1);
+    // The dual fighter: Ghosty and Kiro in black side by side.
+    Kit.sprite(ctx, GHOSTY, { O: '#4aa8ff', W: '#f2ecff', S: '#cdbcf7', E: '#1a1030', P: '#ff8fd0' }, 78, 150, 2);
+    Kit.sprite(ctx, KIRO, { O: '#ffcf3f', B: '#1d1930', E: '#f2ecff' }, 106, 150, 2);
+    ctx.fillStyle = '#ffffff';
+    [[91, 120], [119, 112], [91, 98]].forEach(([x, y]) => ctx.fillRect(x, y, 1, 6));
+    title(ctx, ['BUG', 'BASH'], 12, '#a36bff', '#2a1060');
+    tag(ctx, 'SHOOTER  1-2 PLAYERS', '#a36bff');
   },
 
   'pad-test'(ctx) {
